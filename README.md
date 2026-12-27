@@ -6,22 +6,36 @@
 
 ---
 
-Open Window gives you calm, tactile places to leave open while you work, read, or unwind — with time-of-day lighting, ambient soundscapes, and a minimal 25-minute focus timer.
+Open Window gives you calm, tactile places to leave open while you work, read, or unwind. It includes local time lighting, a sound mixer and a customizable focus timer.
 
 ## Scenes
 
-- **Koi Pond** — Watch koi and small fish schools drift beneath moving caustics. Click a koi to meet it, drag slowly to lead it, and Alt-click (or hold on touch) to feed. Adjust the koi population, cycle shoals, switch between *Spring*, *Lotus*, *Willow*, and *Sky* banks, override lighting, toggle rain and water audio, or press `H` to hide the UI.
-- **Cabin** — An interactive 3D study. Drag to look around and scroll or pinch to zoom. Toggle window rain, the desk lamp, and a vinyl record player.
-- **River** — A 3D valley bridge scene with drifting petals, swallows, fireflies, bridge lanterns, river ambience, and rain.
-- **Garden** — An interactive Zen sand garden. Drag to rake sand (tap Rake to cycle widths `×3` / `×5` / `×7`), switch to smoothing, tap for rings or hold to bloom, and flick stones to throw them with synthesized sand and impact audio. Includes undo and clear.
+Open the scene name at the top to see all four places, or use the arrows to move between them. The top-right button opens the Settings sidebar with General, Focus and Spaces. Close it with Escape, the close button or a tap outside.
 
+Tap or drag the water in Koi Pond and River to send ripples through the reflections. On River, drag from the sky or banks to move the camera. The River button in the dock controls the sound.
+
+- **Koi Pond** — Watch koi and small fish schools drift beneath moving caustics. Click a koi to meet it and select it under Settings → Name your koi. Watch for a fish nibbling a drifting leaf or resting in shade. Drag slowly to lead it, and Alt-click (or hold on touch) to feed. Adjust the koi population, cycle shoals, switch between *Spring*, *Lotus*, *Willow*, and *Sky* banks, override lighting, toggle rain and water audio, or press `H` to hide the UI.
+- **Cabin** — An interactive 3D study. Drag to look around and scroll or pinch to zoom. Toggle window rain, the desk lamp, and a vinyl record player. Watch the cat wake up and stretch.
+- **River** — A 3D valley bridge scene with drifting petals, swallows, fireflies, morning mist, passing trains and floating night lanterns.
+- **Garden** — An interactive Zen sand garden. Drag to rake sand (tap Rake to cycle widths `×3` / `×5` / `×7`), switch to smoothing, tap for rings or hold to bloom, and flick stones to throw them with synthesized sand and impact audio. Choose a sand texture in the bottom left menu and watch the moving bamboo shadows.
 ## Features
 
-- **Focus timer** — Persistent 25-minute session timer displayed in the browser tab title while running.
-- **Ambient & procedural audio** — Recorded rain and pond water loops paired with Web Audio synthesis for vinyl crackle, river flow, sand grains, stone impacts, and stereo-panned pond splashes.
-- **Time-of-day lighting** — Automatically follows your local clock (*Morning light*, *Afternoon light*, *Golden hour*, *Cozy night*), with manual lighting overrides in Koi Pond.
-- **Quiet & fullscreen modes** — Fullscreen toggle, hideable hints, `H` shortcut to hide the UI in Koi Pond, and `prefers-reduced-motion` support.
-- **Local persistence** — Remembers your active scene, timer, pond preferences, and mute state in `localStorage`.
+- **Focus timer** — Set a session from 1 to 120 minutes in Settings → Focus → Timer settings. It defaults to 25 minutes with automatic breaks off. The browser tab shows the countdown. An optional chime plays independently of ambient sound.
+- **Focus** — Keep a task list and review completed sessions by day. Finished focus minutes grow a seasonal bonsai. Display it in Cabin, Garden, both or the Focus preview alone.
+- **Sound mixer** — Use the waveform button to blend rain, water, birds, wind and distant thunder. Cabin also has vinyl crackle. Tap a sound name to toggle it, or use the speaker to mute the whole mix. Schedule an automatic stop with the sleep timer.
+- **Lighting** — Use the bottom left selector to follow the local clock or choose morning, afternoon, golden hour or night. This menu also has seasons, water clarity and scene-specific options. Settings includes animation speed.
+- **Live weather** — Search for a city in Settings to match outdoor conditions and automatic lighting. Sound remains manual. Automatic seasons use the northern hemisphere unless the selected city is in the southern hemisphere.
+- **Spaces** — Open Settings → Spaces for three presets or save your current scene, lighting and mix in this browser.
+- **Quiet & fullscreen modes** — Controls fade after five seconds of inactivity. Disable fading in Settings. Press `H` to hide the interface until you tap the scene or press `H` again.
+- **Desktop app** — In browsers that offer installation, choose Install Open Window in Settings. Use HTTPS or localhost.
+
+### Keyboard shortcuts
+
+Press `H` to hide controls, `M` for sound, `T` for the focus timer, `C` for the clock screensaver, `F` for fullscreen or `N` for the next scene. Reassign the keys in Settings. Tap the clock or press Escape to close it.
+
+### Storage and weather
+
+Tasks, focus history, koi names, plant growth, city selection and preferences are saved in this browser. Clearing site data removes them. Live weather is optional. City searches and selected coordinates go to [Open-Meteo](https://open-meteo.com/). The app refreshes conditions every 15 minutes while open. The free API is for non-commercial use. Review the [provider terms](https://open-meteo.com/en/terms) before a commercial deployment.
 
 ## Getting started
 
@@ -42,7 +56,7 @@ npm run preview
 - [React](https://react.dev/) 19 & [TypeScript](https://www.typescriptlang.org/)
 - [Vite](https://vite.dev/) 8
 - [Three.js](https://threejs.org/) (Cabin & River 3D scenes)
-- HTML5 Canvas 2D (Koi Pond & Zen Garden)
+- HTML5 Canvas 2D (Koi Pond and Garden)
 - Web Audio API (procedural sound & ambient playback)
 - [Lucide](https://lucide.dev/) icons
 
@@ -52,9 +66,12 @@ npm run preview
 ├── public/
 │   ├── logo.svg         # Brand mark
 │   ├── favicon.svg      # Browser tab icon
-│   └── *.mp3            # Ambient rain & water loops
+│   └── *.mp3            # Ambient audio loops
 ├── src/
 │   ├── main.tsx         # App shell, scene switching, dock & focus timer
+│   ├── CanvasWorld.tsx  # Canvas scenes, seasonal effects and bonsai
+│   ├── Focus.tsx        # Tasks, bonsai, session settings and history
+│   ├── Weather.tsx      # Optional city search and live weather
 │   ├── LivingRoom.tsx   # Host wrapper for Koi Pond, Cabin & River
 │   ├── Logo.tsx         # Inline brand mark component
 │   ├── audio.ts         # Ambient playback & procedural Web Audio synthesis

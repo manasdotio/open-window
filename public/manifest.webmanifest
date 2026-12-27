@@ -1,0 +1,15 @@
+{
+  "name": "Open Window",
+  "short_name": "Open Window",
+  "description": "Quiet interactive places with ambient sound and a focus timer.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#171a1c",
+  "theme_color": "#1c1f21",
+  "icons": [
+    { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

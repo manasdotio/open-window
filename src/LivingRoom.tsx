@@ -1,7 +1,7 @@
 ﻿import { useEffect, useRef, type ReactNode } from "react";
 import { buildPond, type PondState } from "./pond";
-import { buildRoom, type RoomState } from "./room";
-import { buildRiver, type RiverState } from "./river";
+import type { RoomState } from "./room";
+import type { RiverState } from "./river";
 
 type SceneHandle = {
   setActive: (active: boolean) => void;
@@ -29,42 +29,54 @@ export default function SceneLayer(props: SceneProps) {
   const ref = useRef<HTMLElement>(null);
   const current = useRef(props);
   const handle = useRef<SceneHandle | null>(null);
+  const sync = useRef<(() => void) | null>(null);
   current.current = props;
 
   useEffect(() => {
     const host = ref.current!;
     const read = () => current.current;
-    const fallback = () => current.current.onUnavailable();
-    let built: SceneHandle;
-    try {
-      built =
-        props.kind === "pond"
-          ? buildPond(host, read)
-          : props.kind === "river"
-            ? buildRiver(host, read)
-            : buildRoom(host, read);
-    } catch (error) {
-      if (!(error instanceof Error && error.message.includes("WebGL context")))
-        throw error;
-      fallback();
-      return;
+    let disposed = false;
+    let failed = false;
+    const fallback = () => {
+      if (disposed) return;
+      failed = true;
+      if (current.current.active) current.current.onUnavailable();
+    };
+    const activate = () => {
+      if (failed && current.current.active) fallback();
+      else handle.current?.setActive(current.current.active);
+    };
+    function attach(
+      build: (host: HTMLElement, read: () => SceneProps) => SceneHandle,
+    ) {
+      if (disposed) return;
+      handle.current = build(host, read);
+      activate();
     }
-    handle.current = built;
-    built.setActive(current.current.active);
-    if (props.kind !== "pond") {
+    if (props.kind === "pond") attach(buildPond);
+    else {
       host.addEventListener("webglcontextlost", fallback, true);
+      const scene =
+        props.kind === "river"
+          ? import("./river").then((module) => module.buildRiver)
+          : import("./room").then((module) => module.buildRoom);
+      void scene.then(attach).catch((error) => {
+        console.error("Unable to load 3D scene", error);
+        fallback();
+      });
     }
+    sync.current = activate;
     return () => {
-      if (props.kind !== "pond") {
-        host.removeEventListener("webglcontextlost", fallback, true);
-      }
-      built.dispose();
+      disposed = true;
+      sync.current = null;
+      host.removeEventListener("webglcontextlost", fallback, true);
+      handle.current?.dispose();
       handle.current = null;
     };
   }, [props.kind]);
 
   useEffect(() => {
-    handle.current?.setActive(props.active);
+    sync.current?.();
   }, [props.active]);
 
   return (

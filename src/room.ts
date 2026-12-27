@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 
 export type Key = "rain" | "lamp" | "vinyl" | "timer";
 export type RoomState = {
+  climate: import("./preferences").Climate;
   rain: boolean;
   lamp: boolean;
   vinyl: boolean;
@@ -321,6 +322,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   lampLight.shadow.bias = -0.0003;
   lampLight.shadow.normalBias = 0.006;
   const updateView = createCabinView(scene, rand);
+  let weather = Number(read().rain);
   const outside = group(scene);
   for (let i = 0; i < 13; i++) {
     const x = (i - 6) * 1.89,
@@ -862,6 +864,49 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       "#dda773",
     );
   }
+  // The tree sits between the pencil cup and the mug, rooted on the desk.
+  const tree = group(scene, 0.15, 0, -0.67);
+  shadow(tree, 0, 0, 0, 0.91, 0.7);
+  cylinder(tree, 0, 0.08, 0, 0.245, 0.14, "#295354", 0.19);
+  cylinder(tree, 0, 0.15, 0, 0.252, 0.028, "#b58a51");
+  ball(tree, 0, 0.16, 0, 0.233, 0.044, 0.233, "#637544");
+  const crown = group(tree, 0, 0.17, 0);
+  const stems: Point[] = [
+    [0, 0, 0],
+    [-0.07, 0.17, 0.01],
+    [0, 0.32, -0.02],
+    [0.084, 0.45, 0.03],
+    [0.02, 0.57, 0],
+    [0.06, 0.68, 0],
+  ];
+  curve(crown, stems, 0.031, "#583020");
+  const leaves = new T.MeshStandardMaterial({ roughness: 0.95 });
+  const twigs = stems.slice(1).map(([x, y, z], i) => {
+    const twig = group(crown, x, y, z);
+    const dx = (i % 2 ? -1 : 1) * (0.29 - i * 0.036);
+    curve(
+      twig,
+      [
+        [0, 0, 0],
+        [dx * 0.44, 0.085, -0.028],
+        [dx, 0.11, 0.018],
+      ],
+      0.019,
+      "#744830",
+    );
+    for (let j = 0; j < 7; j++)
+      ball(
+        twig,
+        dx + 0.14 * Math.cos(j * 2.4),
+        0.109 + rand(i * 8 + j) * 0.08,
+        0.106 * Math.sin(j * 2.4),
+        0.127,
+        0.073,
+        0.127,
+        leaves,
+      );
+    return twig;
+  });
   const cat = group(scene, -1.71, 0.09, 0.72);
   cat.rotation.y = 0.24;
   shadow(cat, 0, 0, 0, 1.79, 0.99);
@@ -870,6 +915,9 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   const belly = ball(cat, -0.084, 0.21, 0, 0.518, 0.246, 0.332, fur);
   const head = group(cat, 0.285, 0.201, 0.121);
   head.rotation.z = -0.12;
+  const paws: T.Object3D[] = [],
+    eyes: T.Group[] = [],
+    lids: T.Object3D[] = [];
   ball(head, 0, 0, 0, 0.242, 0.19, 0.212, fur);
   for (const sign of [-1, 1]) {
     cylinder(
@@ -908,17 +956,26 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       );
     }
     ball(head, 0.045 * sign, -0.057, 0.183, 0.063, 0.052, 0.043, cream);
-    curve(
-      head,
-      [
-        [sign * 0.051, 0.011, 0.21],
-        [sign * 0.087, -0.005, 0.199],
-        [sign * 0.124, 0.016, 0.18],
-      ],
-      0.009,
-      ink,
+    lids.push(
+      curve(
+        head,
+        [
+          [sign * 0.051, 0.011, 0.21],
+          [sign * 0.087, -0.005, 0.199],
+          [sign * 0.124, 0.016, 0.18],
+        ],
+        0.009,
+        ink,
+      ),
     );
-    ball(cat, 0.276 + 0.117 * sign, 0.068, 0.264, 0.122, 0.058, 0.103, cream);
+    const eye = group(head, 0.089 * sign, 0.014, 0.2);
+    ball(eye, 0, 0, 0, 0.036, 0.043, 0.014, "#829138");
+    ball(eye, 0, 0, 0.011, 0.016, 0.036, 0.01, ink);
+    ball(eye, -0.008, 0.014, 0.02, 0.008, 0.009, 0.005, cream);
+    eyes.push(eye);
+    paws.push(
+      ball(cat, 0.276 + 0.117 * sign, 0.068, 0.264, 0.122, 0.058, 0.103, cream),
+    );
   }
   for (let i = -1; i <= 1; i++) {
     const x = i * 0.054;
@@ -1070,7 +1127,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     }
   };
   canvas.onpointerup = (e) => {
-    touches.delete(e.pointerId);
+    if (!touches.delete(e.pointerId)) return;
     dragging = touches.size > 0;
     if (!moved && !dragging) {
       const key = hit(e);
@@ -1123,7 +1180,17 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     const { period, lamp, vinyl, rain: wet } = read();
     const night = period === "Cozy night",
       evening = night || period === "Golden hour";
-    if (!reduced.matches) time += dt;
+    const climate = read().climate;
+    if (!reduced.matches) time += dt * climate.speed;
+    const age = climate.growth / (climate.growth + 450);
+    tree.visible = climate.tree;
+    crown.scale.setScalar(0.48 + 0.58 * age);
+    twigs.forEach((twig, i) =>
+      twig.scale.setScalar(0.45 + 0.55 * Math.min(1, age * (1.8 - i * 0.2))),
+    );
+    leaves.color.set(
+      ["#d88790", "#608840", "#df6d2c", "#93aaa0"][climate.season],
+    );
     const ease = reduced.matches ? 1 : 1 - Math.exp(-dt * 9);
     angle += (yaw - angle) * ease;
     tilt += (pitch - tilt) * ease;
@@ -1152,9 +1219,13 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       renderer.shadowMap.needsUpdate = true;
       previousLight = lighting;
     }
-    updateView(time, period, wet);
+    weather = reduced.matches
+      ? Number(wet)
+      : T.MathUtils.clamp(weather + dt * (wet ? 0.48 : -0.31), 0, 1);
+    updateView(time, period, weather);
     hemisphere.intensity = (night ? 1.1 : 1.65) - light * 0.41;
-    sunlight.intensity = (wet ? 0.48 : night ? 0.72 : 2.2) - light * 0.32;
+    sunlight.intensity =
+      T.MathUtils.lerp(night ? 0.72 : 2.2, 0.48, weather) - light * 0.32;
     sunlight.color.set(night ? "#98bbff" : "#ffe3b5");
     fill.intensity = (evening ? 4.6 : 5.9) - light * 1.2;
     lampLight.intensity = 0.08 + light * 4.84;
@@ -1182,7 +1253,27 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     vines.forEach(
       (vine, index) => (vine.rotation.z = 0.026 * Math.sin(time * 0.8 + index)),
     );
-    head.rotation.z = -0.12 + 0.015 * Math.sin(time * 1.65);
+    const cycle = (time + 43) % 69;
+    const wake =
+      T.MathUtils.smoothstep(cycle, 52, 55) *
+      (1 - T.MathUtils.smoothstep(cycle, 62, 67));
+    const stretch =
+      Math.sin(Math.PI * T.MathUtils.smoothstep(cycle, 54, 60)) ** 2;
+    const blink = 1 - Math.max(0, Math.cos(3.1 * time)) ** 36;
+    eyes.forEach((eye) => {
+      eye.visible = wake * blink > 0.11;
+      eye.scale.y = wake * blink;
+    });
+    lids.forEach((lid) => (lid.visible = wake * blink <= 0.11));
+    head.position.y = 0.201 + wake * 0.12 - stretch * 0.041;
+    head.position.x = 0.285 + stretch * 0.085;
+    head.rotation.y = wake * 0.46 * Math.sin(time * 1.4);
+    cat.rotation.y = 0.24 + 0.14 * Math.sin(time * 0.069);
+    paws.forEach((paw, i) => {
+      paw.position.z = 0.264 + stretch * (0.18 + 0.07 * i);
+      paw.scale.z = 0.103 + stretch * 0.11;
+    });
+    head.rotation.z = -0.12 + 0.015 * Math.sin(time * 1.65) + wake * 0.14;
     belly.scale.y = 0.246 + Math.sin(time * 1.65) * 0.013;
     steam.forEach((item, i) => {
       const f = (time * 0.34 + i / 3) % 1;
@@ -1190,7 +1281,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       item.rotation.y = time + i * 2;
       (item.material as T.Material).opacity = Math.sin(f * Math.PI) * 0.31;
     });
-    if (vinyl && !reduced.matches) rot -= dt * 3.49;
+    if (vinyl && !reduced.matches) rot -= dt * 3.49 * climate.speed;
     record.rotation.y = rot;
     indicator.color.set(vinyl ? "#ffc663" : "#6d4d37");
     arm.rotation.y += ((vinyl ? -0.587 : 0) - arm.rotation.y) * ease;
@@ -1199,13 +1290,15 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       (-tau * (date.getHours() + date.getMinutes() / 60)) / 12;
     hands[1].rotation.z = (-tau * date.getMinutes()) / 60;
     hands[2].rotation.z = (-tau * date.getSeconds()) / 60;
-    rain.visible = wet;
-    if (wet) {
+    rain.visible = weather > 0;
+    drops.material.opacity = 0.57 * weather;
+    if (rain.visible) {
       for (let i = 0; i < drops.count; i++) {
-        const progress =
-          (rand(i + 710) + time * (0.04 + rand(i + 20) * 0.32)) % 1;
+        // Drops cling to the pane before the heavier ones run down it.
+        const age = (rand(i + 710) + time * (0.037 + rand(i + 20) * 0.18)) % 1;
+        const progress = age - 0.13 * Math.sin(age * Math.PI * 2);
         droplet.position.set(
-          (rand(i) - 0.5) * 4.23,
+          (rand(i) - 0.5) * 4.23 + 0.014 * Math.sin(progress * 19 + i),
           3.49 - 3.01 * progress,
           -1.31,
         );

@@ -19,7 +19,7 @@ function lerpAngle(a: number, b: number, t: number) {
 
 // A height field lets a new stroke displace the old ridges. Relight only
 // the patch under the rake, keeping the individual grains fixed in place.
-export function sandBed(canvas: HTMLCanvasElement, pitch: number) {
+export function sandBed(canvas: HTMLCanvasElement, pitch: number, texture = 0) {
   const { width: w, height: h } = canvas;
   const c = canvas.getContext("2d", { alpha: false })!;
   const pixels = c.createImageData(w, h);
@@ -27,9 +27,14 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number) {
   const original = new Int8Array(w * h);
   const grain = new Int8Array(w * h);
   const distance = new Float32Array(w * h);
+  const [red, green, blue, roughness] = [
+    [224, 203, 168, 28],
+    [238, 232, 215, 15],
+    [89, 87, 84, 43],
+  ][texture];
   const random = seeded(813);
   for (let i = 0; i < grain.length; i++) {
-    const v = (random() + random() - 1) * 28;
+    const v = (random() + random() - 1) * roughness;
     grain[i] = v + (random() < 0.045 ? -random() * 43 : 0);
   }
   function light(x0 = 0, y0 = 0, x1 = w, y1 = h) {
@@ -41,9 +46,9 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number) {
         const slope = (dx * 0.59 + dy * 0.81) * pitch * 0.034;
         const value =
           Math.max(-58, Math.min(44, slope)) + height[i] * 0.15 + grain[i];
-        data[i * 4] = 224 + value;
-        data[i * 4 + 1] = 203 + value;
-        data[i * 4 + 2] = 168 + value * 0.96;
+        data[i * 4] = red + value;
+        data[i * 4 + 1] = green + value;
+        data[i * 4 + 2] = blue + value * 0.96;
         data[i * 4 + 3] = 255;
       }
     }
@@ -88,8 +93,7 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number) {
           const sB = (x - b.x) * txB + (y - b.y) * tyB;
           if (sA < -cap || sB > cap) continue;
           const denom = sA - sB;
-          const t =
-            denom > 0.001 ? Math.min(1, Math.max(0, sA / denom)) : 0.5;
+          const t = denom > 0.001 ? Math.min(1, Math.max(0, sA / denom)) : 0.5;
           const cx = a.x + dx * t,
             cy = a.y + dy * t;
           const ang = lerpAngle(startAngle, endAngle, t);
@@ -208,9 +212,7 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number) {
       const s = 0.5 + 0.235 * Math.cos(phase);
       const ds = -0.235 * 2 * Math.PI * Math.sin(phase);
       const p = portrait ? { x: w * s, y: h * t } : { x: w * t, y: h * s };
-      const ang = portrait
-        ? Math.atan2(h, w * ds)
-        : Math.atan2(h * ds, w);
+      const ang = portrait ? Math.atan2(h, w * ds) : Math.atan2(h * ds, w);
       if (prev && prevAngle !== undefined)
         sweep(prev, p, {
           tool: "rake",

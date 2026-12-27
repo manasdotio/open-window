@@ -166,23 +166,25 @@ export function createCabinView(scene: T.Scene, rand: (n: number) => number) {
     trees.push(forest);
   }
   let last = "";
-  return (time: number, period: string, wet: boolean) => {
+  const stormSky = new T.Color("#293b64"),
+    stormHorizon = new T.Color("#96a7ba");
+  return (time: number, period: string, wet: number) => {
     uniforms.time.value = time;
-    stars.material.opacity = 0.81 + 0.13 * Math.sin(time * 1.21);
+    stars.material.opacity = (1 - wet) * (0.81 + 0.13 * Math.sin(time * 1.21));
     trees.forEach((m, i) => (m.rotation.z = 0.004 * Math.sin(time * 0.52 + i)));
     if (last === period + wet) return;
     last = period + wet;
     const night = period === "Cozy night",
       gold = period === "Golden hour";
-    uniforms.top.value.set(
-      wet ? "#293b64" : night ? "#102561" : gold ? "#74619d" : "#4895d3",
-    );
-    uniforms.horizon.value.set(
-      wet ? "#96a7ba" : night ? "#f29182" : gold ? "#ffb15f" : "#ffdfbc",
-    );
+    uniforms.top.value
+      .set(night ? "#102561" : gold ? "#74619d" : "#4895d3")
+      .lerp(stormSky, wet);
+    uniforms.horizon.value
+      .set(night ? "#f29182" : gold ? "#ffb15f" : "#ffdfbc")
+      .lerp(stormHorizon, wet);
     uniforms.night.value = Number(night);
     uniforms.rain.value = Number(wet);
-    stars.visible = night && !wet;
+    stars.visible = night && wet < 1;
     const shades = night
       ? ["#76658b", "#5b527a", "#42496b", "#303957", "#202d47", "#141f33"]
       : ["#aaa7b5", "#83919f", "#697f8a", "#527473", "#34615c", "#22413f"];

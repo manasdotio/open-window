@@ -1,6 +1,8 @@
 ﻿import * as T from "three";
+import { WaterTouch, waveShader } from "./waterTouch";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 
+const waterUnits = 78;
 const surface = {
   name: "Current",
   uniforms: {
@@ -9,6 +11,10 @@ const surface = {
     color: { value: null },
     time: { value: 0 },
     storm: { value: 0 },
+    clarity: { value: 0.85 },
+    nightfall: { value: 0 },
+    warmth: { value: 0 },
+    lamps: { value: 0 },
   },
   vertexShader: `
     uniform mat4 textureMatrix;
@@ -21,7 +27,8 @@ const surface = {
     }`,
   fragmentShader: `
     uniform sampler2D tDiffuse;
-    uniform float time,storm;
+    uniform float time,storm,clarity,nightfall,warmth,lamps;
+    ${waveShader}
     varying vec4 reflection;
     varying vec3 world;
     float hash(vec2 p){
@@ -35,19 +42,48 @@ const surface = {
       return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
     }
     void main(){
+      // Match the meandering bank and the two inner piers of the bridge.
+      float bank=2.97+.129*abs(world.z)+.56*sin(world.z*.74+sign(world.x));
+      float channel=smoothstep(.1,1.75,bank-abs(world.x));
+      vec2 pier=vec2(abs(world.x)-2.4,world.z+14.);
+      float wakeWidth=.22+max(pier.y,0.)*.13;
+      float eddy=exp(-abs(pier.x)/wakeWidth-max(pier.y,0.)*.28)*smoothstep(-.45,.55,pier.y);
       vec2 flow=world.xz-vec2(.025,.34)*time;
+      flow.x+=.105*sin(world.z*1.8-time*.55)+eddy*sin(pier.y*6.-time*3.)*.3;
+      flow.y+=.12*sin(world.x*3.2+world.z*.4-time*.32);
       float swell=noise(flow*vec2(1.45,4.2)+.13*time);
       float wave=noise(flow*vec2(3.,14.)+swell*1.35);
-      float ripple=noise(flow*vec2(6.,26.)-wave*.89);
+      float ripple=noise(flow*vec2(6.,23.)-wave*.89);
+      float chop=(.76+.24*channel+.65*eddy)*(1.-.78*smoothstep(.42,2.,fwidth(world.z)*14.));
       float nearView=clamp(6./distance(world,cameraPosition),.2,1.);
       vec2 offset=vec2((swell-.5)*.023,(swell-.5)*.029+(wave-.5)*.054+(ripple-.5)*.024);
+      vec2 slope=waveSlope(world.xz*${waterUnits.toFixed(1)});
+      offset*=chop;
+      offset+=vec2(.038,-.074)*slope;
       vec2 uv=reflection.xy/reflection.w+nearView*offset*(1.+.45*storm);
       vec3 mirror=texture2D(tDiffuse,clamp(uv,.002,.998)).rgb;
       float depth=smoothstep(.13,.66,normalize(cameraPosition-world).y);
-      vec3 col=mix(mirror*vec3(.9,.92,1.),vec3(.012,.153,.197),.14+depth*.6);
-      float line=smoothstep(.784,.81,wave*.72+ripple*.28);
-      col+=line*vec3(.28,.39,.4)*(.29+mirror.r)*nearView;
-      col+=smoothstep(.87,.92,wave*.5+swell*.5)*vec3(.74,.65,.46);
+      // Shallow water picks up the bed colour. Shadows soften away from the bridge.
+      vec3 bed=mix(vec3(.009,.069,.093),vec3(.014,.23,.219),depth);
+      bed*=1.-nightfall*.81;
+      vec3 col=mix(mirror*vec3(.85,.94,.98),bed,.16+depth*.58);
+      col=mix(bed,col,.22+clarity*.78);
+      float bridge=1.-smoothstep(.45,2.1,abs(pier.y-.38));
+      col*= (.63+.37*channel)*(1.-.45*bridge)*(1.-.22*eddy);
+      vec3 sight=normalize(world-cameraPosition);
+      float beam=exp(-abs(sight.x+.149)*15.);
+      float glitter=smoothstep(.59,.86,wave*.6+ripple*.4)*chop;
+      vec3 rays=mix(vec3(1.,.93,.68),vec3(1.,.49,.16),warmth);
+      col+=rays*beam*(.038+glitter*1.32)*(1.-storm)*channel*(1.-.92*nightfall);
+      col+=vec3(.25,.42,.44)*glitter*(.12+.48*eddy)*nearView;
+      // Broken copper trails below the bridge lamps in evening light.
+      float lampX=13.26*sight.x/max(.1,-sight.z)+.24*(swell-.5);
+      float stripe=abs(mod(lampX+1.2,2.4)-1.2);
+      float pool=exp(-stripe*5.-abs(world.z+8.)*.41);
+      col+=vec3(.91,.37,.078)*pool*lamps*(.09+glitter*1.65)*(nightfall+warmth*.5);
+      float sunward=dot(slope,vec2(-.37,-.93));
+      col*=1.+min(sunward,0.)*.62;
+      col+=vec3(.57,.76,.77)*(length(slope)*.12+max(sunward,0.)*.48+smoothstep(.2,.66,sunward)*.6);
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
     }`,
@@ -69,6 +105,35 @@ export function createValley(scene: T.Scene) {
   const sun = { value: new T.Color() },
     horizon = { value: new T.Color() },
     zenith = { value: new T.Color() };
+  // Two thin layers of low mist catch the light at different distances.
+  const dawn = { value: 0 };
+  const wisps = [-10, -18].map((z, index) => {
+    const mesh = new T.Mesh(
+      new T.PlaneGeometry(14, 1.6),
+      new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { time, dawn, horizon, phase: { value: index * 8.5 } },
+        vertexShader: `varying vec2 p;
+        void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader: `varying vec2 p;
+        uniform float time,dawn,phase;
+        uniform vec3 horizon;
+        void main(){
+          float x=p.x*12.+phase-time*.08;
+          float drift=.09*sin(x)+.046*sin(x*2.8+time*.17);
+          float height=(p.y-.35-drift)*5.;
+          float fade=smoothstep(0.,.25,p.x)*smoothstep(0.,.25,1.-p.x);
+          float density=.24+.09*sin(x*1.6)+.05*cos(x*3.7+p.y*3.);
+          gl_FragColor=vec4(mix(horizon,vec3(1.),.32),dawn*fade*density*exp(-height*height));
+          #include <colorspace_fragment>
+        }`,
+      }),
+    );
+    mesh.position.set(0, -0.55, z);
+    scene.add(mesh);
+    return mesh;
+  });
   const sky = new T.Mesh(
     new T.SphereGeometry(83, 56, 36),
     new T.ShaderMaterial({
@@ -136,6 +201,9 @@ export function createValley(scene: T.Scene) {
   water.position.set(0, -1.4, -23);
   scene.add(water);
   const waterState = (water.material as T.ShaderMaterial).uniforms;
+  const wake = new WaterTouch();
+  waterState.impacts = { value: wake.waves };
+  waterState.impactCount = { value: 0 };
   const dummy = new T.Object3D();
   const stone = new T.DodecahedronGeometry(1),
     beam = new T.BoxGeometry(),
@@ -642,40 +710,62 @@ export function createValley(scene: T.Scene) {
   bridgeHit.position.set(0, -0.044, bridgeZ);
   scene.add(bridgeHit);
   const palette: Record<string, string[]> = {
-    "Cozy night": ["#202967", "#eb8497", "#9b81af", "#ff9b69"],
+    "Cozy night": ["#101832", "#776997", "#474970", "#d7edff"],
     "Golden hour": ["#605caa", "#ffac7c", "#e4a49a", "#ffd381"],
     "Morning light": ["#629fd9", "#ffe5be", "#a2c5cc", "#ffd588"],
     "Afternoon light": ["#3182c1", "#f6eee2", "#9fc5d2", "#ffdf96"],
   };
   let previous = "";
+  const stormColors = [
+    "#314267",
+    "#a8bbc5",
+    "#98a2b9",
+    "#5b697e",
+    "#adb3c6",
+  ].map((color) => new T.Color(color));
   function update(
     seconds: number,
     period: string,
-    wet: boolean,
+    wet: number,
     on: boolean,
     ease: number,
+    season: number,
+    clarity: number,
   ) {
-    const next = period + wet;
+    waterState.clarity.value = clarity;
+    const next = period + wet + ":" + season;
     const night = period === "Cozy night";
+    waterState.nightfall.value = Number(night);
+    waterState.warmth.value =
+      period === "Golden hour" ? 1 : period === "Morning light" ? 0.4 : 0;
+    waterState.lamps.value = Number(on);
+    dawn.value = period === "Morning light" ? 1 : wet * 0.42;
+    for (const layer of wisps) layer.visible = dawn.value > 0.01;
     if (next !== previous) {
       previous = next;
-      const [top, bottom, haze, disc] = wet
-        ? ["#314267", "#a8bbc5", "#98a2b9", "#5b697e"]
-        : palette[period];
-      zenith.value.set(top);
-      horizon.value.set(bottom);
-      fog.color.set(haze);
-      sun.value.set(disc);
-      fog.density = wet ? 0.039 : 0.023;
-      stars.visible = night && !wet;
-      direct.intensity = wet ? 0.71 : night ? 1.48 : 2.08;
-      ambient.intensity = night ? 1.1 : 1.68;
-      direct.color.set(night ? "#ffad80" : "#ffdfb0");
+      const [top, bottom, haze, disc] = palette[period];
+      zenith.value.set(top).lerp(stormColors[0], wet);
+      horizon.value.set(bottom).lerp(stormColors[1], wet);
+      fog.color.set(haze).lerp(stormColors[2], wet);
+      sun.value.set(disc).lerp(stormColors[3], wet);
+      fog.density = 0.023 + wet * 0.016;
+      stars.visible = night && wet < 0.45;
+      direct.intensity = T.MathUtils.lerp(night ? 0.78 : 2.08, 0.71, wet);
+      ambient.intensity = night ? 0.64 : 1.68;
+      direct.color.set(night ? "#a6bbff" : "#ffdfb0");
       foliage.forEach((mat) =>
-        mat.color.set(wet ? "#adb3c6" : night ? "#d8c0e6" : "#fff3d8"),
+        mat.color
+          .set(["#ffd7e4", "#d6ffd3", "#ff9956", "#d6ecff"][season])
+          .multiplyScalar(night ? 0.7 : 1)
+          .lerp(stormColors[4], wet),
       );
     }
-    train.position.set(((seconds * 1.28 + 17) % 51) - 17, 0, bridgeZ);
+    const mist =
+      period === "Morning light" ? 0.015 + 0.003 * Math.sin(seconds * 0.21) : 0;
+    fog.density = 0.023 + mist + wet * 0.016;
+    const crossing = (seconds + 8) % 78;
+    train.visible = crossing < 33;
+    train.position.set(-21 + crossing * 1.33, 0, bridgeZ);
     time.value = waterState.time.value = seconds;
     storm.value = waterState.storm.value = T.MathUtils.lerp(
       storm.value,
@@ -689,6 +779,14 @@ export function createValley(scene: T.Scene) {
   }
   return {
     water,
+    disturb(point: T.Vector3, start: boolean) {
+      wake.touch(point.x * waterUnits, point.z * waterUnits, time.value, start);
+    },
+    advanceWater(dt: number) {
+      if (dt > 0) wake.advance(dt);
+      else wake.clear();
+      waterState.impactCount.value = wake.count;
+    },
     bridgeHit,
     train,
     land,

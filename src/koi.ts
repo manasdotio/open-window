@@ -300,6 +300,20 @@ export function swim(
     // on its own heading as soon as it reaches the shallows.
     const cycle = time * 0.018 + fish.rhythm * 0.32;
     const visit = cycle % 1;
+    // Pause between excursions, holding position with small fin beats.
+    // Food, nearby gestures and startle responses override this lull.
+    const shaded =
+      fish.x < width * 0.26 ||
+      fish.x > width * 0.74 ||
+      fish.y < height * 0.19 ||
+      fish.y > height * 0.8;
+    if (shaded && visit > 0.29 && visit < 0.55) speed *= 0.35;
+    if (visit > 0.35 && visit < 0.51) {
+      const rest = Math.sin(((visit - 0.35) * Math.PI) / 0.16) ** 2;
+      speed *= 1 - rest * 0.94;
+      dx += (Math.cos(fish.angle) - dx) * rest;
+      dy += (Math.sin(fish.angle) - dy) * rest;
+    }
     if (visit < 0.29) {
       const corner = Math.floor(cycle + fish.rhythm) % 4;
       const x = (corner % 2 ? width - margin : margin) - fish.x;
@@ -375,7 +389,12 @@ export function swim(
     ? 1
     : target || fish.eaten
       ? 0
-      : 0.27 + 0.26 * Math.cos(rhythm * 0.34);
+      : Math.max(
+          0,
+          0.27 +
+            0.26 * Math.cos(rhythm * 0.34) -
+            0.31 * Math.max(0, Math.sin(rhythm * 0.19)) ** 12,
+        );
   fish.depth +=
     (depth - fish.depth) * (1 - Math.exp(-dt * (startled ? 4 : 1.4)));
   fish.spine[0].x = fish.x;

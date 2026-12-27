@@ -127,52 +127,6 @@ export function skyPond(w: number, h: number, scale: number) {
   const s = Math.min(scale, w / 765, h / 545);
   const rand = seeded(717);
   const drawBed = skyBed(w, h, scale);
-  const baseBed = drawBed;
-  const rocks = [
-    { x: 0.49, y: 0.57, rx: 0.046, ry: 0.026, tone: 0 },
-    { x: 0.56, y: 0.60, rx: 0.031, ry: 0.019, tone: 1 },
-    { x: 0.64, y: 0.55, rx: 0.052, ry: 0.029, tone: 2 },
-    { x: 0.70, y: 0.61, rx: 0.023, ry: 0.015, tone: 1 },
-  ];
-  const drawBedWithRocks = (c: Brush, time: number, rain: boolean) => {
-    baseBed(c, time, rain);
-    c.save();
-    for (const rock of rocks) {
-      const x = w * rock.x,
-        y = h * rock.y,
-        rx = w * rock.rx,
-        ry = h * rock.ry,
-        drift = Math.sin(time * 0.54 + rock.x * 18) * scale * 1.4;
-      c.save();
-      c.translate(x + drift, y + Math.sin(time * 0.4 + rock.y * 9) * scale);
-      c.scale(rx, ry);
-      c.fillStyle = "#153a4b35";
-      c.beginPath();
-      c.ellipse(0.08, 0.18, 1.13, 0.82, -0.08, 0, tau);
-      c.fill();
-      const stone = c.createLinearGradient(-0.7, -0.8, 0.4, 0.9);
-      stone.addColorStop(0, rock.tone === 1 ? "#9eb8b5a8" : "#829fa5b8");
-      stone.addColorStop(0.48, rock.tone === 2 ? "#557b83c9" : "#4d737cbf");
-      stone.addColorStop(1, "#244d5cbd");
-      c.fillStyle = stone;
-      c.beginPath();
-      c.moveTo(-1, 0.04);
-      c.bezierCurveTo(-1.04, -0.44, -0.6, -0.87, -0.22, -0.77);
-      c.bezierCurveTo(0.03, -1.04, 0.35, -0.67, 0.59, -0.72);
-      c.bezierCurveTo(0.96, -0.48, 1.03, -0.1, 0.88, 0.28);
-      c.bezierCurveTo(0.6, 0.7, 0.21, 0.72, -0.1, 0.62);
-      c.bezierCurveTo(-0.51, 0.8, -0.92, 0.51, -1, 0.04);
-      c.fill();
-      c.strokeStyle = "#c6e9e153";
-      c.lineWidth = 0.035;
-      c.beginPath();
-      c.moveTo(-0.67, -0.2);
-      c.quadraticCurveTo(-0.29, -0.65, 0.13, -0.53);
-      c.stroke();
-      c.restore();
-    }
-    c.restore();
-  };
   const shadows = [canopy(w, h, s, false), canopy(w, h, s, true)];
 
   // Narrow bands of reflected sky and their darker, leeward slopes.
@@ -198,9 +152,9 @@ export function skyPond(w: number, h: number, scale: number) {
     phase: tau * rand(),
     length: scale * (4 + rand() * 26),
   }));
-  function surface(c: Brush, time: number, night: boolean, rain: boolean) {
+  function surface(c: Brush, time: number, night: boolean, rain: number) {
     c.save();
-    const wind = rain ? 1.7 : 1;
+    const wind = 1 + rain * 0.7;
     for (const [i, tex] of waves.entries()) {
       const phase = time * (0.19 + 0.05 * i) + Math.PI * i;
       c.globalAlpha = 0.09 + 0.04 * Math.sin(phase * 2);
@@ -223,14 +177,14 @@ export function skyPond(w: number, h: number, scale: number) {
       }
     }
     c.restore();
-    if (!night && !rain) flyover(c, w, h, scale, time);
+    if (!night && rain < 0.25) flyover(c, w, h, scale, time);
     c.save();
     for (const p of glints) {
       const t = p.phase + time * 0.86 + p.x * 0.01;
       const x = p.x + Math.sin(t * 0.68) * 12 * scale,
         y = p.y + Math.cos(t) * 5 * scale;
       const shine = Math.max(0, Math.sin(t)) ** 4;
-      c.globalAlpha = (0.04 + 0.42 * shine) * (night || rain ? 0.4 : 1);
+      c.globalAlpha = (0.04 + 0.42 * shine) * (night ? 0.4 : 1 - rain * 0.6);
       const len = p.length * (0.55 + 0.45 * Math.sin(t * 0.92));
       c.beginPath();
       c.moveTo(x - len, y);
@@ -268,5 +222,5 @@ export function skyPond(w: number, h: number, scale: number) {
     }
     c.restore();
   }
-  return { drawBed: drawBedWithRocks, surface };
+  return { drawBed, surface };
 }

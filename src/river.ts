@@ -3,6 +3,7 @@ import * as T from "three";
 
 export type RiverKey = "rain" | "lanterns" | "stream";
 export interface RiverState {
+  climate: import("./preferences").Climate;
   period: string;
   rain: boolean;
   lanterns: boolean;
@@ -95,6 +96,52 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
     return { bird, left, right };
   });
   const fireTexture = glowTexture();
+  // The flame lights the centre of each paper panel through thin bamboo ribs.
+  const panel = document.createElement("canvas");
+  panel.width = 96;
+  panel.height = 128;
+  const ink = panel.getContext("2d")!;
+  const flame = ink.createRadialGradient(48, 81, 3, 48, 81, 87);
+  flame.addColorStop(0, "#fffbd0");
+  flame.addColorStop(0.43, "#ffd379");
+  flame.addColorStop(1, "#df5c22");
+  ink.fillStyle = flame;
+  ink.fillRect(0, 0, 96, 128);
+  ink.fillStyle = "#86280740";
+  for (let y = 8; y < 128; y += 7) ink.fillRect(0, y, 96, 1);
+  ink.fillStyle = "#6d2c13";
+  for (const x of [0, 92]) ink.fillRect(x, 0, 4, 128);
+  for (const y of [0, 121]) ink.fillRect(0, y, 96, 7);
+  const paperMap = new T.CanvasTexture(panel);
+  paperMap.colorSpace = T.SRGBColorSpace;
+  const flotilla = Array.from({ length: 6 }, () => {
+    const raft = new T.Group();
+    const base = new T.Mesh(
+      new T.BoxGeometry(0.31, 0.034, 0.31),
+      new T.MeshStandardMaterial({ color: "#6f3021" }),
+    );
+    raft.add(base);
+    const paper = new T.Mesh(
+      new T.BoxGeometry(0.213, 0.26, 0.213),
+      new T.MeshBasicMaterial({ map: paperMap }),
+    );
+    paper.position.y = 0.15;
+    raft.add(paper);
+    const halo = new T.Sprite(
+      new T.SpriteMaterial({
+        map: fireTexture,
+        color: "#ff8743",
+        transparent: true,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    halo.scale.setScalar(1.05);
+    halo.position.y = 0.16;
+    raft.add(halo);
+    scene.add(raft);
+    return { raft, halo };
+  });
   const flies = new T.Points(
     new T.BufferGeometry().setAttribute(
       "position",
@@ -147,7 +194,7 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
         5.11 + index * 0.49 + Math.sin(phase * 0.2) * 0.38,
         -29.4 + index * 0.82,
       );
-      bird.visible = !rain.visible;
+      bird.visible = !rain.visible && read().period !== "Cozy night";
       const flap =
         Math.sin(phase) *
         0.49 *
@@ -265,7 +312,8 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
   const start = new T.Vector2();
   let moved = false;
   const ray = new T.Raycaster();
-  function select(e: PointerEvent) {
+  let stirring = false;
+  function pick(e: PointerEvent) {
     const ndc = new T.Vector2(
       (e.clientX / host.clientWidth) * 2 - 1,
       1 - (e.clientY / host.clientHeight) * 2,
@@ -273,22 +321,28 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
     ray.setFromCamera(ndc, camera);
 
     const { bridgeHit, water, land, train } = valley;
-    const hit = ray.intersectObjects(
-      [bridgeHit, water, train, ...land],
+    return ray.intersectObjects(
+      [bridgeHit, water, ...(train.visible ? [train] : []), ...land],
       true,
     )[0];
+  }
+  function select(e: PointerEvent) {
+    const hit = pick(e);
+    const { bridgeHit, train } = valley;
     if (!hit) read().onToggle("rain");
     else if (hit.object === bridgeHit || hit.object.parent === train)
       read().onToggle("lanterns");
-    else if (hit.object === water) read().onToggle("stream");
   }
   canvas.onpointerdown = (e) => {
     if (e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
     touches.set(e.pointerId, new T.Vector2(e.clientX, e.clientY));
     moved = touches.size > 1;
+    const hit = moved || reduced.matches ? undefined : pick(e);
+    stirring = hit?.object === valley.water;
+    if (hit && stirring) valley.disturb(hit.point, true);
     start.set(e.clientX, e.clientY);
-    canvas.style.cursor = "grabbing";
+    canvas.style.cursor = stirring ? "pointer" : "grabbing";
   };
   canvas.onpointermove = (e) => {
     const last = touches.get(e.pointerId);
@@ -303,6 +357,10 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
         0.71,
         1.86,
       );
+    } else if (moved && stirring) {
+      const hit = pick(e);
+      if (hit?.object === valley.water && !reduced.matches)
+        valley.disturb(hit.point, false);
     } else if (moved) {
       goal.x -= ((current.x - last.x) * 4.2) / host.clientWidth;
       goal.y += ((current.y - last.y) * 2.4) / host.clientHeight;
@@ -311,7 +369,7 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
   };
   canvas.onpointerup = (e) => {
     if (!touches.delete(e.pointerId)) return;
-    if (!moved) select(e);
+    if (!moved && !stirring) select(e);
     if (!touches.size) canvas.style.cursor = "grab";
   };
   canvas.onpointercancel = () => {
@@ -322,6 +380,7 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
     e.preventDefault();
     targetZoom = clamp(targetZoom * Math.exp(-e.deltaY * 0.00085), 0.71, 1.86);
   };
+  let weather = Number(read().rain);
   let time = 0,
     last = -100,
     frame = 0,
@@ -335,13 +394,56 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
     if (document.hidden || now - last < (touches.size ? 15 : 32)) return;
     const dt = Math.min(0.08, (now - last) / 1000);
     last = now;
-    if (!reduced.matches) time += dt;
+    const { climate } = read();
+    if (!reduced.matches) time += dt * climate.speed;
     const { period, rain: wet, lanterns } = read();
     const ease = reduced.matches ? 1 : 1 - Math.exp(-dt * 10);
-    valley.update(time, period, wet, lanterns, ease);
-    flies.visible = lanterns && !wet;
-    rain.visible = rings.visible = wet;
+    weather = reduced.matches
+      ? Number(wet)
+      : T.MathUtils.clamp(weather + dt * (wet ? 0.48 : -0.31), 0, 1);
+    valley.update(
+      time,
+      period,
+      weather,
+      lanterns,
+      ease,
+      climate.season,
+      climate.clarity,
+    );
+    petals.visible = climate.season !== 3;
+    petals.material.color.set(
+      ["#ffffff", "#c6ec87", "#ff9943", "#effaff"][climate.season],
+    );
+    flotilla.forEach(({ raft, halo }, i) => {
+      raft.visible =
+        lanterns && (period === "Cozy night" || period === "Golden hour");
+      if (!raft.visible) return;
+      const f = (time * 0.021 + i * 0.618) % 1;
+      raft.position.set(
+        1.92 * Math.sin(i * 32) + 0.18 * Math.sin(time * 0.38 + i),
+        waterLevel + 0.035 + 0.018 * Math.sin(i * 3 + time * 1.55),
+        -14 + f * 12.3,
+      );
+      raft.rotation.set(
+        0.043 * Math.sin(time + i),
+        i + time * 0.09,
+        0.036 * Math.cos(time * 1.6 + i),
+      );
+      raft.scale.setScalar(Math.min(1, f * 16, (1 - f) * 17));
+      halo.material.opacity = 0.49 + 0.06 * Math.sin(time * 4 + i);
+    });
+    flies.visible =
+      lanterns &&
+      weather < 1 &&
+      (period === "Golden hour" || period === "Cozy night") &&
+      climate.season !== 3;
+    flies.material.opacity =
+      (1 - weather) * (0.72 + 0.22 * Math.sin(time * 1.5));
+    rain.visible = rings.visible = weather > 0;
+    rain.material.opacity = 0.42 * weather;
+    rings.material.opacity = 0.54 * weather;
     view(ease);
+    valley.advanceWater(reduced.matches ? 0 : dt * climate.speed);
     particles(time);
     renderer.render(scene, camera);
   }
@@ -354,6 +456,7 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
         cancelAnimationFrame(frame);
         frame = 0;
         touches.clear();
+        valley.advanceWater(0);
         return;
       }
       last = performance.now() - 32;
@@ -379,6 +482,7 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
         }
         if (obj instanceof T.InstancedMesh) obj.dispose();
       });
+      paperMap.dispose();
       fireTexture.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

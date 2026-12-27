@@ -1,6 +1,7 @@
 ﻿import type { Point } from "./koi";
 
 type TouchHandlers = {
+  press: (p: Point) => void;
   tap: (p: Point, feed: boolean) => void;
   drag: (p: Point, quick: boolean) => void;
   active: () => boolean;
@@ -25,6 +26,7 @@ export function attachGestures(
     if (!e.isPrimary || e.button !== 0 || !handlers.active()) return;
     canvas.setPointerCapture(e.pointerId);
     press = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    handlers.press(press);
     last = press;
     lastTime = e.timeStamp;
     hold = window.setTimeout(() => {

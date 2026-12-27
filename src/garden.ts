@@ -1,6 +1,11 @@
 import { gardenEdges, stoneArt } from "./gardenArt";
 import { sandBed, type Point } from "./sand";
-import { enableGardenAudio, sandSound, stoneSound } from "./audio";
+import {
+  enableGardenAudio,
+  sandSound,
+  stopSandSound,
+  stoneSound,
+} from "./audio";
 
 type Stroke =
   | {
@@ -27,6 +32,7 @@ export function buildGarden(
   host: HTMLElement,
   { strokes }: GardenSession,
   onUndo: (value: boolean) => void,
+  texture = 0,
 ) {
   const surface = document.createElement("canvas");
   const foreground = document.createElement("canvas");
@@ -157,21 +163,38 @@ export function buildGarden(
     stubGrad.addColorStop(1, "#7c5330");
     c.fillStyle = stubGrad;
     c.beginPath();
-    c.roundRect(pitch * 0.25, -pitch * 0.22, pitch * 1.4, pitch * 0.44, pitch * 0.22);
+    c.roundRect(
+      pitch * 0.25,
+      -pitch * 0.22,
+      pitch * 1.4,
+      pitch * 0.44,
+      pitch * 0.22,
+    );
     c.fill();
     c.strokeStyle = "#69442577";
     c.lineWidth = Math.max(1, pitch * 0.06);
     c.stroke();
 
     // Main wooden crossbar (top view)
-    const barGrad = c.createLinearGradient(-barThick * 0.5, 0, barThick * 0.5, 0);
+    const barGrad = c.createLinearGradient(
+      -barThick * 0.5,
+      0,
+      barThick * 0.5,
+      0,
+    );
     barGrad.addColorStop(0, "#7f5430");
     barGrad.addColorStop(0.32, "#c29461");
     barGrad.addColorStop(0.72, "#d4ae7d");
     barGrad.addColorStop(1, "#96683f");
     c.fillStyle = barGrad;
     c.beginPath();
-    c.roundRect(-barThick * 0.5, -barHalf, barThick, barHalf * 2, barThick * 0.38);
+    c.roundRect(
+      -barThick * 0.5,
+      -barHalf,
+      barThick,
+      barHalf * 2,
+      barThick * 0.38,
+    );
     c.fill();
     c.strokeStyle = "#5c3b2088";
     c.lineWidth = Math.max(1, pitch * 0.06);
@@ -189,7 +212,13 @@ export function buildGarden(
     // Center collar binding where the handle meets the bar
     c.fillStyle = "#5a3d24";
     c.beginPath();
-    c.roundRect(-barThick * 0.24, -pitch * 0.28, barThick * 0.86, pitch * 0.56, pitch * 0.14);
+    c.roundRect(
+      -barThick * 0.24,
+      -pitch * 0.28,
+      barThick * 0.86,
+      pitch * 0.56,
+      pitch * 0.14,
+    );
     c.fill();
 
     c.restore();
@@ -280,7 +309,7 @@ export function buildGarden(
       h * 0.76,
       main.querySelector(".controls")!.getBoundingClientRect().top * ratio,
     );
-    bed = sandBed(surface, pitch);
+    bed = sandBed(surface, pitch, texture);
     const a = absolute(w < h ? { x: 0.31, y: 0.335 } : { x: 0.239, y: 0.415 });
     const b = absolute(w < h ? { x: 0.697, y: 0.656 } : { x: 0.762, y: 0.57 });
     const at = (p: Point, x: number, y: number) => ({
@@ -396,7 +425,7 @@ export function buildGarden(
   function ripple(center: Point, bloom: boolean) {
     strokes.push({ tool: "rings", center: relative(center), bloom });
     onUndo(true);
-    sandSound(0.7);
+    sandSound(0.55, center.x / w, true);
     bed.start();
     const start = performance.now();
     const tick = (now: number) => {
@@ -539,11 +568,9 @@ export function buildGarden(
           back = b;
           if (walked >= chord) break;
         }
-        const targetDir = Math.atan2(
-          smoothed.y - back.y,
-          smoothed.x - back.x,
-        );
-        let diff = ((targetDir - rakeAngle + Math.PI) % (2 * Math.PI)) - Math.PI;
+        const targetDir = Math.atan2(smoothed.y - back.y, smoothed.x - back.x);
+        let diff =
+          ((targetDir - rakeAngle + Math.PI) % (2 * Math.PI)) - Math.PI;
         if (diff < -Math.PI) diff += 2 * Math.PI;
         const responsiveness = Math.abs(diff) > 1.0 ? 0.32 : 0.55;
         const blend = 1 - Math.exp(-sDist / (pitch * responsiveness));
@@ -560,12 +587,12 @@ export function buildGarden(
         });
         stroke.path.push(relative(smoothed));
         stroke.angles?.push(rakeAngle);
-        sandSound(Math.min(1, sDist / pitch));
+        sandSound(Math.min(1, sDist / pitch), smoothed.x / w);
         draw();
       } else if (stroke.tool === "stylus" || stroke.tool === "smooth") {
         bed.sweep(prev, p, { tool: stroke.tool, width: stroke.width });
         stroke.path.push(relative(p));
-        sandSound(Math.min(1, dist / pitch));
+        sandSound(Math.min(1, dist / pitch), p.x / w);
       }
     }
     prev = p;
@@ -591,6 +618,7 @@ export function buildGarden(
       strokes.push(stroke);
       onUndo(true);
       stroke = undefined;
+      stopSandSound();
     }
     isRaking = false;
     rakeTrail = [];
@@ -623,6 +651,7 @@ export function buildGarden(
   }
   function keyboard(e: KeyboardEvent) {
     if (host.dataset.active !== "true") return;
+    if (e.target instanceof HTMLInputElement) return;
     if (
       (e.ctrlKey || e.metaKey) &&
       !e.shiftKey &&

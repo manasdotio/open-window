@@ -83,6 +83,56 @@ export function skyBed(width: number, height: number, scale: number) {
       source[k + 1] = 136 + shelf * 80 + light * 0.89;
       source[k + 2] = 181 + shelf * 38 + light * 0.71;
     }
+  // Bake the outcrop into the refracted image. Its high points sit closer
+  // to the surface, with smaller stones gathering around the downstream edge.
+  const unit = Math.min(s, w / 550, h / 470);
+  const cluster = layer(w, h);
+  const scatter = seeded(331);
+  for (let i = 0; i < 42; i++) {
+    const angle = scatter() * Math.PI * 2;
+    const radius = 0.5 + scatter() * 0.85;
+    const x = 0.54 * w + Math.cos(angle) * radius * 120 * unit;
+    const y =
+      0.55 * h + (Math.sin(angle) * radius * 48 - Math.cos(angle) * 26) * unit;
+    const r = (3 + scatter() ** 2 * 10) * unit;
+    cluster.drawImage(
+      stones[i % stones.length],
+      x - 2 * r,
+      y - 2 * r,
+      4 * r,
+      4 * r,
+    );
+  }
+  for (const [dx, dy, r, index] of [
+    [91, -37, 17, 2],
+    [56, -13, 32, 5],
+    [-68, 29, 26, 1],
+    [8, 32, 16, 7],
+    [-11, -8, 46, 4],
+    [-41, -42, 13, 3],
+  ]) {
+    const x = w * 0.54 + dx * unit,
+      y = h * 0.55 + dy * unit;
+    cluster.drawImage(
+      stones[index],
+      x - 2 * r * unit,
+      y - 2 * r * unit,
+      4 * r * unit,
+      4 * r * unit,
+    );
+  }
+  const slate = cluster.getImageData(0, 0, w, h).data;
+  for (let i = 0; i < depth.length; i++) {
+    const k = i * 4;
+    if (!slate[k + 3]) continue;
+    const cover = slate[k + 3] / 255;
+    const shade = slate[k + 1];
+    const blend = cover * (0.78 - depth[i] * 0.14);
+    source[k] += (shade * 0.69 + 3 - source[k]) * blend;
+    source[k + 1] += (shade * 0.73 + 59 - source[k + 1]) * blend;
+    source[k + 2] += (shade * 0.61 + 89 - source[k + 2]) * blend;
+    depth[i] *= 1 - cover * (0.1 + shade * 0.0017);
+  }
   const grass = [
     [0.055, 0.41, 0.85],
     [0.91, 0.87, 0.91],
@@ -113,7 +163,7 @@ export function skyBed(width: number, height: number, scale: number) {
   const dx = new Float32Array(cols * rows),
     dy = new Float32Array(cols * rows);
   const light = new Float32Array(cols * rows);
-  function draw(c: CanvasRenderingContext2D, time: number, rain: boolean) {
+  function draw(c: CanvasRenderingContext2D, time: number, rain: number) {
     const t = time * 0.65;
     for (let y = 0, i = 0; y < rows; y++)
       for (let x = 0; x < cols; x++, i++) {
@@ -122,7 +172,7 @@ export function skyBed(width: number, height: number, scale: number) {
         const a = u * 0.037 + v * 0.054 + t * 1.8 + Math.sin(u * 0.018 - t);
         const b = v * 0.081 - u * 0.024 - t * 1.37 + Math.cos(v * 0.035 + t);
         const d = u * 0.097 + v * 0.016 + t * 1.67 + Math.sin(v * 0.06 - t);
-        const power = s * (rain ? 1.55 : 1);
+        const power = s * (1 + rain * 0.55);
         dx[i] =
           power * (1.9 * Math.cos(a) - 0.86 * Math.cos(b) + 0.8 * Math.cos(d));
         dy[i] =
@@ -130,7 +180,9 @@ export function skyBed(width: number, height: number, scale: number) {
         // Converging rays form brighter streaks on the bottom.
         const focus =
           Math.sin(a) * 0.32 + Math.sin(b) * 0.42 + Math.sin(d) * 0.26;
-        light[i] = focus * 6 + Math.max(0, focus - 0.42) ** 2 * 111;
+        light[i] =
+          (focus * 6 + Math.max(0, focus - 0.42) ** 2 * 111) *
+          (1 - rain * 0.68);
       }
     for (let y = 0; y < h; y++) {
       const row = Math.floor(y / step) * cols,
