@@ -632,7 +632,8 @@ function App() {
         <div className="dock-row">
           <div className="controls glass">
           {pond && (
-            <div className="koi-counter" aria-label={`Koi count: ${population}`}>
+            <>
+              <div className="koi-counter" aria-label={`Koi count: ${population}`}>
                 <span className="koi-label">Koi</span>
                 <button
                   title="Remove a koi"
@@ -651,7 +652,17 @@ function App() {
                 >
                   +
                 </button>
-            </div>
+              </div>
+              <button
+                className="pond-scene"
+                title="Change pond scene"
+                aria-label="Change pond scene"
+                onClick={() => setBanks((banks + 1) % 4)}
+              >
+                <Trees />
+                {["Spring", "Lotus", "Willow", "Sky"][banks]}
+              </button>
+            </>
           )}
           {objects.map(({ key, label, icon: Icon }) => (
             <button
@@ -701,19 +712,7 @@ function App() {
             </button>
           )}
         </div>
-        <div className="dock-tools" aria-label="More pond and display controls">
-          {pond && (
-            <div className="quick-tools glass" aria-label="Pond options">
-              <button
-                className="quick-setting"
-                title="Change pond scene"
-                aria-label="Change pond scene"
-                onClick={() => setBanks((banks + 1) % 4)}
-              >
-                <Trees /> <span>{["Spring", "Lotus", "Willow", "Sky"][banks]}</span>
-              </button>
-            </div>
-          )}
+        <div className="dock-tools" aria-label="Display and sound controls">
           <div className="system-tools glass" aria-label="Display and sound controls">
           <button
             title={

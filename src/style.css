@@ -827,23 +827,34 @@ header,
     gap: 1px;
   }
   .pond .controls > button {
-    flex: 0 0 54px;
-    min-width: 54px;
-    padding: 0 3px;
-    font-size: 10px;
+    flex: 0 0 46px;
+    min-width: 46px;
+    padding: 0 2px;
+    font-size: 9.5px;
   }
   .pond .controls > button.timer {
-    flex-basis: 68px;
-    min-width: 68px;
+    flex-basis: 54px;
+    min-width: 54px;
   }
   .pond .koi-counter {
-    min-height: 34px;
-    gap: 2px;
-    padding: 2px 4px;
+    min-height: 32px;
+    gap: 1px;
+    padding: 2px 3px;
+  }
+  .pond .koi-counter button {
+    flex: 0 0 21px;
+    width: 21px;
+    min-width: 21px;
+    height: 21px;
+    font-size: 14px;
   }
   .pond .koi-counter .koi-label {
     padding: 0 2px;
-    font-size: 10px;
+    font-size: 9.5px;
+  }
+  .pond .koi-counter output {
+    min-width: 15px;
+    font-size: 11px;
   }
   .dock-row {
     gap: 6px;
