@@ -725,4 +725,22 @@ function App() {
     </main>
   );
 }
+function dismissSplash() {
+  const splash = document.getElementById("ow-splash");
+  if (!splash || splash.classList.contains("ow-leaving")) return;
+  splash.classList.add("ow-leaving");
+  const remove = () => splash.remove();
+  splash.addEventListener("transitionend", remove, { once: true });
+  window.setTimeout(remove, 850);
+}
 createRoot(document.getElementById("root")!).render(<App />);
+const bootAt = performance.now();
+const minDisplay = matchMedia("(prefers-reduced-motion: reduce)").matches
+  ? 0
+  : 680;
+requestAnimationFrame(() => {
+  requestAnimationFrame(() => {
+    const wait = Math.max(0, minDisplay - (performance.now() - bootAt));
+    window.setTimeout(dismissSplash, wait);
+  });
+});
