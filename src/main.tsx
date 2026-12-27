@@ -1,4 +1,4 @@
-﻿import LivingRoom from "./LivingRoom";
+﻿import SceneLayer from "./LivingRoom";
 import { Logo } from "./Logo";
 import { useEffect, useRef, useState } from "react";
 import { buildGarden, type GardenSession } from "./garden";
@@ -164,9 +164,11 @@ function App() {
       return value;
     return "pond";
   });
+  const [visited, setVisited] = useState<SceneName[]>(() => [scene]);
   const pond = scene === "pond",
     river = scene === "river",
     garden = scene === "garden";
+  const gardenVisited = visited.includes("garden");
   const gardenHost = useRef<HTMLElement>(null);
   const session = useRef<GardenSession>({ strokes: [] });
   const gardenApi = useRef<ReturnType<typeof buildGarden> | null>(null);
@@ -174,14 +176,14 @@ function App() {
   const [teeth, setTeeth] = useState(5);
   const [canUndo, setCanUndo] = useState(false);
   useEffect(() => {
-    if (!garden) return;
+    if (!gardenVisited) return;
     const api = buildGarden(gardenHost.current!, session.current, setCanUndo);
     gardenApi.current = api;
     return () => {
       api.dispose();
       gardenApi.current = null;
     };
-  }, [garden]);
+  }, [gardenVisited]);
   const [paused, setPaused] = useState(false);
   const [lighting, setLighting] = useState(0);
   const [stream, setStream] = useState(false);
@@ -202,6 +204,7 @@ function App() {
     setQuiet(false);
     if (vinyl) toggle("vinyl");
     setScene(next);
+    setVisited((prev) => (prev.includes(next) ? prev : [...prev, next]));
     setPaused(false);
     saveStorage("scene", next);
   }
@@ -310,7 +313,7 @@ function App() {
     }
     if (key === "feed") {
       setPaused(false);
-      document.querySelector(".scene")?.dispatchEvent(new Event("feed"));
+      document.querySelector(".scene.active")?.dispatchEvent(new Event("feed"));
       return;
     }
     if (key === "timer") {
@@ -358,26 +361,35 @@ function App() {
       data-sky={pond && banks === 3}
       onClick={quiet ? () => setQuiet(false) : undefined}
     >
-      {garden ? (
-        <section
-          className="scene"
-          aria-label="Interactive sand garden"
-          ref={gardenHost}
-          data-smooth={smooth}
-          data-teeth={teeth}
-        />
-      ) : (
-        <LivingRoom
-          onUnavailable={() => {
-            changeScene("pond");
-            setNotice("3D graphics are unavailable. Showing Koi Pond.");
-          }}
-          pond={pond}
+      {visited.includes("pond") && (
+        <SceneLayer
+          kind="pond"
+          active={pond}
+          onUnavailable={() => {}}
           schools={schools}
           population={population}
           banks={banks}
           paused={paused}
-          river={river}
+          lanterns={lanterns}
+          rain={rain}
+          lamp={lamp}
+          vinyl={vinyl}
+          period={period}
+          onToggle={toggle}
+        />
+      )}
+      {visited.includes("cabin") && (
+        <SceneLayer
+          kind="cabin"
+          active={scene === "cabin"}
+          onUnavailable={() => {
+            changeScene("pond");
+            setNotice("3D graphics are unavailable. Showing Koi Pond.");
+          }}
+          schools={schools}
+          population={population}
+          banks={banks}
+          paused={paused}
           lanterns={lanterns}
           rain={rain}
           lamp={lamp}
@@ -385,27 +397,75 @@ function App() {
           period={period}
           onToggle={toggle}
         >
-          {!pond &&
-            objects
-              .filter((obj) => !river || obj.key !== "timer")
-              .map(({ key, label }) => (
-                <button
-                  type="button"
-                  data-pin={key}
-                  key={key}
-                  className={
-                    "pin " +
-                    (hints ? "shown " : "") +
-                    (state[key] ? "active" : "")
-                  }
-                  aria-label={label}
-                  aria-pressed={state[key]}
-                  onClick={() => toggle(key)}
-                >
-                  <span>{label}</span>
-                </button>
-              ))}
-        </LivingRoom>
+          {cabinObjects.map(({ key, label }) => (
+            <button
+              type="button"
+              data-pin={key}
+              key={key}
+              className={
+                "pin " +
+                (hints ? "shown " : "") +
+                (state[key] ? "active" : "")
+              }
+              aria-label={label}
+              aria-pressed={state[key]}
+              onClick={() => toggle(key)}
+            >
+              <span>{label}</span>
+            </button>
+          ))}
+        </SceneLayer>
+      )}
+      {visited.includes("river") && (
+        <SceneLayer
+          kind="river"
+          active={river}
+          onUnavailable={() => {
+            changeScene("pond");
+            setNotice("3D graphics are unavailable. Showing Koi Pond.");
+          }}
+          schools={schools}
+          population={population}
+          banks={banks}
+          paused={paused}
+          lanterns={lanterns}
+          rain={rain}
+          lamp={lamp}
+          vinyl={vinyl}
+          period={period}
+          onToggle={toggle}
+        >
+          {riverObjects
+            .filter((obj) => obj.key !== "timer")
+            .map(({ key, label }) => (
+              <button
+                type="button"
+                data-pin={key}
+                key={key}
+                className={
+                  "pin " +
+                  (hints ? "shown " : "") +
+                  (state[key] ? "active" : "")
+                }
+                aria-label={label}
+                aria-pressed={state[key]}
+                onClick={() => toggle(key)}
+              >
+                <span>{label}</span>
+              </button>
+            ))}
+        </SceneLayer>
+      )}
+      {gardenVisited && (
+        <section
+          className={`scene scene-garden${garden ? " active" : ""}`}
+          data-active={garden}
+          inert={!garden || undefined}
+          aria-label="Interactive sand garden"
+          ref={gardenHost}
+          data-smooth={smooth}
+          data-teeth={teeth}
+        />
       )}
       <header>
         <div className="brand">
@@ -559,7 +619,7 @@ function App() {
               onClick={() => {
                 toggle(key);
                 document
-                  .querySelector(".scene")
+                  .querySelector(".scene.active")
                   ?.dispatchEvent(
                     new CustomEvent("view-object", { detail: key }),
                   );
@@ -689,7 +749,7 @@ function App() {
               aria-label="Reset view"
               onClick={() =>
                 document
-                  .querySelector(".scene")
+                  .querySelector(".scene.active")
                   ?.dispatchEvent(new Event("center"))
               }
             >

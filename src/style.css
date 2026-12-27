@@ -24,6 +24,28 @@ canvas {
   touch-action: none;
   display: block;
 }
+.scene {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+  transition:
+    opacity 0.24s ease,
+    visibility 0.24s ease;
+}
+.scene.active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  z-index: 1;
+}
+header,
+.dock,
+.period,
+.notice {
+  z-index: 2;
+}
 .scene:after {
   content: "";
   pointer-events: none;
@@ -360,7 +382,7 @@ header,
   }
 }
 
-.river .scene {
+.scene-river {
   background: #313b5b;
 }
 .river .scenes button[aria-pressed="true"] {
@@ -368,7 +390,7 @@ header,
   color: #492f42;
 }
 
-.pond .scene {
+.scene-pond {
   background: #176974;
 }
 .pond[data-quiet="true"] :is(header, .period, .dock, .notice) {
@@ -458,12 +480,12 @@ header,
   user-select: none;
   cursor: pointer;
 }
-.pond .scene:after {
+.scene-pond:after {
   background:
     radial-gradient(ellipse at center, transparent 48%, #062c343b),
     linear-gradient(#011f294a, transparent 20%, transparent 78%, #051e344d);
 }
-.pond[data-sky="true"] .scene:after {
+.pond[data-sky="true"] .scene-pond:after {
   background: linear-gradient(
     #275f801a,
     transparent 15%,
@@ -539,7 +561,7 @@ header,
     transform: translateX(-50%);
   }
 }
-.garden .scene {
+.scene-garden {
   -webkit-touch-callout: none;
   background: #dfcaa9;
   user-select: none;
@@ -548,7 +570,7 @@ header,
 .garden canvas {
   cursor: crosshair;
 }
-.garden .scene:after {
+.scene-garden:after {
   background:
     radial-gradient(ellipse at 45% 42%, transparent 38%, #48270b30),
     linear-gradient(#291b104a, transparent 20%, transparent 78%, #321f1657);
@@ -829,6 +851,9 @@ header,
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .scene {
+    transition: none;
+  }
   .pond .scenes button,
   .pond .tools button,
   .pond .controls button {

@@ -112,6 +112,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     frame = 0,
     changed = true;
   function resize() {
+    if (!host.clientWidth || !host.clientHeight) return;
     if (host.clientWidth === w && host.clientHeight === h) return;
     const oldW = w,
       oldH = h;
@@ -542,7 +543,12 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     c.restore();
   }
   let previous = "";
+  let active = true;
   function render(now: number) {
+    if (!active) {
+      frame = 0;
+      return;
+    }
     frame = requestAnimationFrame(render);
     const { rain, period, paused } = read();
     if (fish.length !== read().population) {
@@ -583,11 +589,27 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     showName();
   }
   render(performance.now());
-  return () => {
-    release();
-    observer.disconnect();
-    cancelAnimationFrame(frame);
-    host.removeEventListener("feed", scatter);
-    canvas.remove();
+  return {
+    setActive(next: boolean) {
+      if (next === active) return;
+      active = next;
+      if (!active) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        return;
+      }
+      last = performance.now() - 32;
+      changed = true;
+      resize();
+      if (!frame) frame = requestAnimationFrame(render);
+    },
+    dispose() {
+      active = false;
+      release();
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      host.removeEventListener("feed", scatter);
+      canvas.remove();
+    },
   };
 }

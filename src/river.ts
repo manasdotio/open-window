@@ -235,6 +235,7 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
   host.addEventListener("center", reset);
   function resize() {
     const { clientWidth: w, clientHeight: h } = host;
+    if (!w || !h) return;
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65, 2210 / w));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -323,8 +324,13 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
   };
   let time = 0,
     last = -100,
-    frame = 0;
+    frame = 0,
+    active = true;
   function render(now: number) {
+    if (!active) {
+      frame = 0;
+      return;
+    }
     frame = requestAnimationFrame(render);
     if (document.hidden || now - last < (touches.size ? 15 : 32)) return;
     const dt = Math.min(0.08, (now - last) / 1000);
@@ -340,27 +346,43 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
     renderer.render(scene, camera);
   }
   render(performance.now());
-  return () => {
-    cancelAnimationFrame(frame);
-    host.removeEventListener("center", reset);
-    observer.disconnect();
-
-    valley.dispose();
-    scene.traverse((obj) => {
-      if (
-        obj instanceof T.Mesh ||
-        obj instanceof T.Sprite ||
-        obj instanceof T.Points ||
-        obj instanceof T.LineSegments
-      ) {
-        obj.material.dispose();
-        obj.geometry.dispose();
+  return {
+    setActive(next: boolean) {
+      if (next === active) return;
+      active = next;
+      if (!active) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        touches.clear();
+        return;
       }
-      if (obj instanceof T.InstancedMesh) obj.dispose();
-    });
-    fireTexture.dispose();
-    renderer.dispose();
-    renderer.forceContextLoss();
-    canvas.remove();
+      last = performance.now() - 32;
+      resize();
+      if (!frame) frame = requestAnimationFrame(render);
+    },
+    dispose() {
+      active = false;
+      cancelAnimationFrame(frame);
+      host.removeEventListener("center", reset);
+      observer.disconnect();
+
+      valley.dispose();
+      scene.traverse((obj) => {
+        if (
+          obj instanceof T.Mesh ||
+          obj instanceof T.Sprite ||
+          obj instanceof T.Points ||
+          obj instanceof T.LineSegments
+        ) {
+          obj.material.dispose();
+          obj.geometry.dispose();
+        }
+        if (obj instanceof T.InstancedMesh) obj.dispose();
+      });
+      fireTexture.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+    },
   };
 }

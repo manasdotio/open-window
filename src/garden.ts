@@ -395,6 +395,7 @@ export function buildGarden(
     bed.refresh();
   }
   function keyboard(e: KeyboardEvent) {
+    if (host.dataset.active !== "true") return;
     if (
       (e.ctrlKey || e.metaKey) &&
       !e.shiftKey &&

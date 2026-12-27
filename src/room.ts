@@ -1002,6 +1002,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   const touches = new Map<number, T.Vector2>();
   function layout() {
     const { clientWidth: w, clientHeight: h } = host;
+    if (!w || !h) return;
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.55, 1900 / w));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -1109,7 +1110,12 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     frame = 0,
     light = read().lamp ? 1 : 0;
   let previousLight = "";
+  let active = true;
   function animate(now: number) {
+    if (!active) {
+      frame = 0;
+      return;
+    }
     frame = requestAnimationFrame(animate);
     if (document.hidden || now - last < (dragging ? 12 : 30)) return;
     const dt = Math.min(0.08, (now - last) / 1000);
@@ -1212,29 +1218,46 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     renderer.render(scene, camera);
   }
   animate(performance.now());
-  return () => {
-    cancelAnimationFrame(frame);
-    resize.disconnect();
-    host.removeEventListener("center", reset);
-    host.removeEventListener("view-object", centerObject);
-    scene.traverse((obj) => {
-      if (
-        obj instanceof T.Mesh ||
-        obj instanceof T.Sprite ||
-        obj instanceof T.Points
-      ) {
-        obj.geometry.dispose();
-        obj.material.dispose();
+  return {
+    setActive(next: boolean) {
+      if (next === active) return;
+      active = next;
+      if (!active) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        dragging = false;
+        touches.clear();
+        return;
       }
-      if (obj instanceof T.InstancedMesh) obj.dispose();
-    });
-    sunlight.shadow.dispose();
-    lampLight.shadow.dispose();
-    gradient.dispose();
-    woodMap.dispose();
-    artMaps.forEach((map) => map.dispose());
-    renderer.dispose();
-    renderer.forceContextLoss();
-    canvas.remove();
+      last = performance.now() - 30;
+      layout();
+      if (!frame) frame = requestAnimationFrame(animate);
+    },
+    dispose() {
+      active = false;
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      host.removeEventListener("center", reset);
+      host.removeEventListener("view-object", centerObject);
+      scene.traverse((obj) => {
+        if (
+          obj instanceof T.Mesh ||
+          obj instanceof T.Sprite ||
+          obj instanceof T.Points
+        ) {
+          obj.geometry.dispose();
+          obj.material.dispose();
+        }
+        if (obj instanceof T.InstancedMesh) obj.dispose();
+      });
+      sunlight.shadow.dispose();
+      lampLight.shadow.dispose();
+      gradient.dispose();
+      woodMap.dispose();
+      artMaps.forEach((map) => map.dispose());
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+    },
   };
 }
