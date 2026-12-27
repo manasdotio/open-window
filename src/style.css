@@ -127,46 +127,57 @@ header {
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100vw - 20px);
   text-align: center;
   pointer-events: none;
 }
+.dock-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
 .controls {
-  padding: 7px;
+  padding: 5px;
   gap: 4px;
 }
 .dock-tools {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  width: max-content;
-  max-width: calc(100vw - 20px);
-  margin: 8px auto 0;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin: 0;
 }
 .quick-tools,
 .system-tools {
   display: flex;
   align-items: center;
   gap: 3px;
-  padding: 4px;
+  padding: 5px;
 }
 .system-tools button {
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   border-radius: 50%;
 }
 .quick-tools button {
-  height: 32px;
-  padding: 0 9px;
-  gap: 5px;
-  border-radius: 18px;
-  font-size: 11px;
+  height: 38px;
+  padding: 0 13px;
+  gap: 6px;
+  border-radius: 24px;
+  font-size: 12px;
 }
 .quick-tools svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 .controls button {
   padding: 0 13px;
@@ -834,20 +845,28 @@ header,
     padding: 0 2px;
     font-size: 10px;
   }
+  .dock-row {
+    gap: 6px;
+  }
   .dock-tools {
-    margin-top: 6px;
+    gap: 6px;
+    margin: 0;
+  }
+  .quick-tools,
+  .system-tools {
+    padding: 4px;
   }
   .system-tools button {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
   }
   .quick-tools {
     gap: 1px;
-    padding: 3px;
   }
   .quick-tools button {
-    padding: 0 7px;
-    font-size: 10px;
+    height: 32px;
+    padding: 0 9px;
+    font-size: 11px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

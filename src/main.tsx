@@ -629,7 +629,8 @@ function App() {
             )}
           </div>
         )}
-        <div className="controls glass">
+        <div className="dock-row">
+          <div className="controls glass">
           {pond && (
             <div className="koi-counter" aria-label={`Koi count: ${population}`}>
                 <span className="koi-label">Koi</span>
@@ -786,6 +787,7 @@ function App() {
             {full || fallbackFull ? <Minimize /> : <Maximize />}
           </button>
           </div>
+        </div>
         </div>
       </section>
       {garden ? null : pond ? (
