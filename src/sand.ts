@@ -4,9 +4,18 @@ export type Point = { x: number; y: number };
 type Brush = {
   tool: "rake" | "smooth" | "rings" | "bloom" | "impact";
   width?: number;
+  teeth?: number;
+  angleA?: number;
+  angleB?: number;
   profile?: Float32Array;
   render?: boolean;
 };
+
+function lerpAngle(a: number, b: number, t: number) {
+  let diff = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI;
+  if (diff < -Math.PI) diff += 2 * Math.PI;
+  return a + diff * t;
+}
 
 // A height field lets a new stroke displace the old ridges. Relight only
 // the patch under the rake, keeping the individual grains fixed in place.
@@ -40,16 +49,81 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number) {
     }
     c.putImageData(pixels, 0, 0, x0, y0, x1 - x0, y1 - y0);
   }
-  // Track the nearest point along one continuous stroke so the five
-  // furrows follow bends and meet in a rounded end, even on fast swipes.
+  // Carve crisp parallel tines perpendicular to the rake direction for rake
+  // strokes; keep radial falloff for rings, blooms, stone impacts, and smooth.
   function sweep(
     a: Point,
     b: Point,
-    { tool, width, profile, render = true }: Brush,
+    { tool, width, teeth, angleA, angleB, profile, render = true }: Brush,
   ) {
+    if (tool === "rake") {
+      const dx = b.x - a.x,
+        dy = b.y - a.y,
+        len2 = dx * dx + dy * dy;
+      const segAngle = len2 > 0.0001 ? Math.atan2(dy, dx) : (angleA ?? 0);
+      const startAngle = angleA ?? segAngle;
+      const endAngle = angleB ?? segAngle;
+      const txA = Math.cos(startAngle),
+        tyA = Math.sin(startAngle);
+      const txB = Math.cos(endAngle),
+        tyB = Math.sin(endAngle);
+      const count = Math.max(
+        3,
+        teeth ?? Math.round(((width ?? 2.65) - 0.15) * 2),
+      );
+      const outer = (count - 1) / 2;
+      const edge = outer + 0.5;
+      const headRadius = pitch * (edge + 0.35);
+      const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x) - headRadius - 2));
+      const x1 = Math.min(w, Math.ceil(Math.max(a.x, b.x) + headRadius + 2));
+      const y0 = Math.max(0, Math.floor(Math.min(a.y, b.y) - headRadius - 2));
+      const y1 = Math.min(h, Math.ceil(Math.max(a.y, b.y) + headRadius + 2));
+      const cap = pitch * 0.08;
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0, i = y * w + x; x < x1; x++, i++) {
+          // Signed distance between the start and end rake crossbar planes.
+          // Consecutive segments share the exact boundary plane, eliminating
+          // sawtooth gaps on outer curves while keeping crisp flat ends.
+          const sA = (x - a.x) * txA + (y - a.y) * tyA;
+          const sB = (x - b.x) * txB + (y - b.y) * tyB;
+          if (sA < -cap || sB > cap) continue;
+          const denom = sA - sB;
+          const t =
+            denom > 0.001 ? Math.min(1, Math.max(0, sA / denom)) : 0.5;
+          const cx = a.x + dx * t,
+            cy = a.y + dy * t;
+          const ang = lerpAngle(startAngle, endAngle, t);
+          const across = Math.abs(
+            -(x - cx) * Math.sin(ang) + (y - cy) * Math.cos(ang),
+          );
+          const phase = across / pitch;
+          if (phase > edge) continue;
+          const d2 = across * across;
+          // Sharp crisp outer shoulder (no wide airbrush feathering).
+          const fade = Math.max(0, Math.min(1, (edge - phase) / 0.1));
+          const groove = -98 * Math.cos(phase * 2 * Math.PI);
+          // Slight crisp crest pushed right outside the outermost tooth.
+          const ridge =
+            phase > outer
+              ? Math.max(0, 1 - Math.abs(phase - edge + 0.08) / 0.14) * 26
+              : 0;
+          // Skip interior re-writes if already carved closer to centerline.
+          if (sA >= 0 && sB <= 0) {
+            if (d2 >= distance[i]) continue;
+            distance[i] = d2;
+          } else if (d2 >= distance[i]) continue;
+          height[i] = Math.round(
+            Math.max(-115, Math.min(115, groove + ridge)) * fade +
+              original[i] * (1 - fade),
+          );
+        }
+      }
+      if (render && x1 > x0 && y1 > y0) light(x0, y0, x1, y1);
+      return;
+    }
     const bloom = tool === "bloom";
     const ring = tool === "rings" || bloom || tool === "impact";
-    const size = width ?? (tool === "smooth" ? 3.9 : 2.65);
+    const size = width ?? 3.9;
     const radius =
       pitch * size * (bloom ? 1.19 : 1) + (profile ? Math.max(...profile) : 0);
     const dx = b.x - a.x,
@@ -126,13 +200,27 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number) {
     height.fill(0);
     start();
     const portrait = w < h;
-    let prev;
+    let prev: Point | undefined;
+    let prevAngle: number | undefined;
     for (let i = -10; i <= 110; i++) {
       const t = i / 100;
-      const s = 0.5 + 0.235 * Math.cos((t - 0.22) * 2 * Math.PI);
+      const phase = (t - 0.22) * 2 * Math.PI;
+      const s = 0.5 + 0.235 * Math.cos(phase);
+      const ds = -0.235 * 2 * Math.PI * Math.sin(phase);
       const p = portrait ? { x: w * s, y: h * t } : { x: w * t, y: h * s };
-      if (prev) sweep(prev, p, { tool: "rake", width: 3.65, render: false });
+      const ang = portrait
+        ? Math.atan2(h, w * ds)
+        : Math.atan2(h * ds, w);
+      if (prev && prevAngle !== undefined)
+        sweep(prev, p, {
+          tool: "rake",
+          teeth: 7,
+          angleA: prevAngle,
+          angleB: ang,
+          render: false,
+        });
       prev = p;
+      prevAngle = ang;
     }
     start();
     sweep(centers[0], centers[0], {

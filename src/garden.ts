@@ -3,10 +3,22 @@ import { sandBed, type Point } from "./sand";
 import { enableGardenAudio, sandSound, stoneSound } from "./audio";
 
 type Stroke =
-  | { tool: "rake" | "smooth"; path: Point[]; width?: number }
+  | {
+      tool: "rake" | "smooth";
+      path: Point[];
+      width?: number;
+      teeth?: number;
+      angles?: number[];
+    }
   | { tool: "rings"; center: Point; bloom: boolean }
   | { tool: "move"; index: number; center: Point; force: number }
   | { tool: "clear" };
+
+function stepAngle(current: number, target: number, amount: number) {
+  let diff = ((target - current + Math.PI) % (2 * Math.PI)) - Math.PI;
+  if (diff < -Math.PI) diff += 2 * Math.PI;
+  return current + diff * amount;
+}
 
 // Normalized coordinates keep the garden editable across resizes and scene changes.
 export type GardenSession = { strokes: Stroke[] };
@@ -38,6 +50,10 @@ export function buildGarden(
   let moving = -1;
   const samples: (Point & { time: number })[] = [];
   let stroke: Stroke | undefined;
+  let rakePoint: Point | undefined;
+  let rakeAngle = 0;
+  let showRake = false;
+  let isRaking = false;
   const relative = ({ x, y }: Point) => ({ x: x / w, y: y / h });
   const absolute = ({ x, y }: Point) => ({ x: x * w, y: y * h });
   const place = (i: number, p: Point) => {
@@ -73,6 +89,110 @@ export function buildGarden(
       place(moving, last);
     }
   }
+  function drawRake() {
+    if (!showRake || !rakePoint || moving >= 0) return;
+    if (host.dataset.smooth === "true") return;
+    const teeth = Number(host.dataset.teeth) || 5;
+    const barHalf = ((teeth - 1) / 2 + 0.52) * pitch;
+    const barThick = pitch * 0.62;
+    const lift = isRaking ? 0.16 : 0.65;
+    const shadowOff = pitch * lift;
+    c.save();
+    c.translate(rakePoint.x, rakePoint.y);
+    c.rotate(rakeAngle);
+    c.globalAlpha = isRaking ? 1 : 0.88;
+
+    // Soft cast shadow on the sand (deeper when lifted while hovering)
+    c.fillStyle = isRaking ? "#472a1242" : "#472a122e";
+    c.beginPath();
+    c.roundRect(
+      -barThick * 0.55 + shadowOff * 0.55,
+      -barHalf + shadowOff * 0.85,
+      barThick * 1.1,
+      barHalf * 2,
+      barThick * 0.4,
+    );
+    c.fill();
+    // Subtle handle stub shadow (points ahead in the direction you pull)
+    c.beginPath();
+    c.roundRect(
+      pitch * 0.35 + shadowOff * 0.55,
+      -pitch * 0.24 + shadowOff * 0.85,
+      pitch * 1.35,
+      pitch * 0.48,
+      pitch * 0.22,
+    );
+    c.fill();
+
+    // Wooden teeth tips peeking behind the crossbar, aligned with the furrows
+    for (let i = 0; i < teeth; i++) {
+      const y = (i - (teeth - 1) / 2) * pitch;
+      c.fillStyle = "#5d3b20";
+      c.beginPath();
+      c.roundRect(
+        -barThick * 0.18 - pitch * 0.44,
+        y - pitch * 0.16,
+        pitch * 0.44,
+        pitch * 0.32,
+        pitch * 0.12,
+      );
+      c.fill();
+      c.fillStyle = "#b08456";
+      c.beginPath();
+      c.roundRect(
+        -barThick * 0.18 - pitch * 0.36,
+        y - pitch * 0.12,
+        pitch * 0.36,
+        pitch * 0.22,
+        pitch * 0.1,
+      );
+      c.fill();
+    }
+
+    // Short handle stub (just the top part of the rake, leading forward)
+    const stubGrad = c.createLinearGradient(0, -pitch * 0.25, 0, pitch * 0.25);
+    stubGrad.addColorStop(0, "#d7b384");
+    stubGrad.addColorStop(0.55, "#b38454");
+    stubGrad.addColorStop(1, "#7c5330");
+    c.fillStyle = stubGrad;
+    c.beginPath();
+    c.roundRect(pitch * 0.25, -pitch * 0.22, pitch * 1.4, pitch * 0.44, pitch * 0.22);
+    c.fill();
+    c.strokeStyle = "#69442577";
+    c.lineWidth = Math.max(1, pitch * 0.06);
+    c.stroke();
+
+    // Main wooden crossbar (top view)
+    const barGrad = c.createLinearGradient(-barThick * 0.5, 0, barThick * 0.5, 0);
+    barGrad.addColorStop(0, "#7f5430");
+    barGrad.addColorStop(0.32, "#c29461");
+    barGrad.addColorStop(0.72, "#d4ae7d");
+    barGrad.addColorStop(1, "#96683f");
+    c.fillStyle = barGrad;
+    c.beginPath();
+    c.roundRect(-barThick * 0.5, -barHalf, barThick, barHalf * 2, barThick * 0.38);
+    c.fill();
+    c.strokeStyle = "#5c3b2088";
+    c.lineWidth = Math.max(1, pitch * 0.06);
+    c.stroke();
+
+    // Small wooden join pegs on top of the bar aligned with each tine
+    for (let i = 0; i < teeth; i++) {
+      const y = (i - (teeth - 1) / 2) * pitch;
+      c.fillStyle = "#7a512e";
+      c.beginPath();
+      c.arc(0, y, pitch * 0.11, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    // Center collar binding where the handle meets the bar
+    c.fillStyle = "#5a3d24";
+    c.beginPath();
+    c.roundRect(-barThick * 0.24, -pitch * 0.28, barThick * 0.86, pitch * 0.56, pitch * 0.14);
+    c.fill();
+
+    c.restore();
+  }
   function draw(
     flying = moving,
     lift = 0.065,
@@ -94,6 +214,7 @@ export function buildGarden(
       c.drawImage(image, x - size / 2, y - size / 2 - lift * r * 2, size, size);
     }
     c.drawImage(edges, 0, 0);
+    drawRake();
   }
   function restore() {
     centers.forEach((p, i) => place(i, p));
@@ -118,7 +239,14 @@ export function buildGarden(
           let prev = absolute(s.path[0]);
           for (let j = s.tool === "smooth" ? 0 : 1; j < s.path.length; j++) {
             const p = absolute(s.path[j]);
-            bed.sweep(prev, p, { tool: s.tool, width: s.width, render: false });
+            bed.sweep(prev, p, {
+              tool: s.tool,
+              width: s.width,
+              teeth: s.teeth,
+              angleA: s.angles?.[j - 1],
+              angleB: s.angles?.[j],
+              render: false,
+            });
             prev = p;
           }
         }
@@ -303,13 +431,20 @@ export function buildGarden(
       samples.length = 0;
       samples.push({ x: s.x, y: s.y, time: e.timeStamp });
       offset = { x: origin.x - s.x, y: origin.y - s.y };
+      showRake = false;
       foreground.style.cursor = "grabbing";
       draw();
     } else if (host.dataset.smooth === "true") {
+      showRake = false;
       bed.start();
       stroke = { tool: "smooth", path: [relative(origin)] };
       bed.sweep(origin, origin, { tool: "smooth" });
     } else {
+      rakePoint = origin;
+      showRake = true;
+      isRaking = false;
+      foreground.style.cursor = "none";
+      draw();
       hold = window.setTimeout(() => {
         finish();
         ripple(origin, true);
@@ -319,7 +454,18 @@ export function buildGarden(
   function move(e: PointerEvent) {
     const p = locate(e);
     if (pointer === undefined) {
-      foreground.style.cursor = hit(p) >= 0 ? "grab" : "crosshair";
+      const overStone = hit(p) >= 0;
+      const inRakeMode = host.dataset.smooth !== "true";
+      if (!overStone && inRakeMode && e.pointerType !== "touch") {
+        rakePoint = p;
+        showRake = true;
+        isRaking = false;
+        foreground.style.cursor = "none";
+      } else {
+        showRake = false;
+        foreground.style.cursor = overStone ? "grab" : "crosshair";
+      }
+      draw();
       return;
     }
     if (e.pointerId !== pointer) return;
@@ -338,21 +484,50 @@ export function buildGarden(
       if (samples.length > 12) samples.splice(1, 1);
       draw();
     } else {
+      const dir = Math.atan2(p.y - prev.y, p.x - prev.x);
       if (!stroke) {
+        rakeAngle = dir;
         bed.start();
+        const teeth = Number(host.dataset.teeth) || 5;
         stroke = {
           tool: "rake",
           path: [relative(origin)],
-          width: Number(host.dataset.teeth) / 2 + 0.15,
+          width: teeth / 2 + 0.15,
+          teeth,
+          angles: [dir],
         };
       }
-      if (stroke.tool === "rake" || stroke.tool === "smooth") {
-        bed.sweep(prev, p, { tool: stroke.tool, width: stroke.width });
+      if (stroke.tool === "rake") {
+        const prevAngle = rakeAngle;
+        const turn = Math.min(1, dist / (pitch * 1.1));
+        rakeAngle = stepAngle(rakeAngle, dir, 0.35 + turn * 0.45);
+        rakePoint = p;
+        showRake = true;
+        isRaking = true;
+        bed.sweep(prev, p, {
+          tool: "rake",
+          width: stroke.width,
+          teeth: stroke.teeth,
+          angleA: prevAngle,
+          angleB: rakeAngle,
+        });
+        stroke.path.push(relative(p));
+        stroke.angles?.push(rakeAngle);
+        sandSound(Math.min(1, dist / pitch));
+        draw();
+      } else if (stroke.tool === "smooth") {
+        bed.sweep(prev, p, { tool: "smooth", width: stroke.width });
         stroke.path.push(relative(p));
         sandSound(Math.min(1, dist / pitch));
       }
     }
     prev = p;
+  }
+  function leave() {
+    if (pointer !== undefined) return;
+    if (!showRake) return;
+    showRake = false;
+    draw();
   }
   function finish(e?: PointerEvent) {
     if (pointer === undefined || (e && e.pointerId !== pointer)) return;
@@ -370,6 +545,8 @@ export function buildGarden(
       onUndo(true);
       stroke = undefined;
     }
+    isRaking = false;
+    if (e?.pointerType === "touch") showRake = false;
     const id = pointer;
     pointer = undefined;
     if (foreground.hasPointerCapture(id)) foreground.releasePointerCapture(id);
@@ -378,6 +555,8 @@ export function buildGarden(
       moving = -1;
       draw();
       foreground.style.cursor = "grab";
+    } else {
+      draw();
     }
   }
   function undo() {
@@ -416,6 +595,7 @@ export function buildGarden(
   foreground.addEventListener("pointerdown", down);
   foreground.addEventListener("pointermove", move);
   foreground.addEventListener("pointerup", finish);
+  foreground.addEventListener("pointerleave", leave);
   foreground.addEventListener("lostpointercapture", finish);
   window.addEventListener("keydown", keyboard);
   return {
