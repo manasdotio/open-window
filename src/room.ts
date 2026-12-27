@@ -1,0 +1,1240 @@
+import { createCabinView } from "./cabinView";
+import { clockDial, journalPage, mugGlaze, postcard } from "./cabinArt";
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+
+export type Key = "rain" | "lamp" | "vinyl" | "timer";
+export type RoomState = {
+  rain: boolean;
+  lamp: boolean;
+  vinyl: boolean;
+  period: string;
+  onToggle: (key: Key) => void;
+};
+type Paint = string | T.Material;
+type Point = [number, number, number];
+const tau = Math.PI * 2;
+const rand = (n: number) => {
+  const a = Math.sin(n * 144.68 + 32) * 43189;
+  return a - Math.floor(a);
+};
+
+function paintTexture(
+  width: number,
+  height: number,
+  paint: (ctx: CanvasRenderingContext2D) => void,
+) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  paint(canvas.getContext("2d")!);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+export function buildRoom(host: HTMLElement, read: () => RoomState) {
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(45, 1, 0.06, 85);
+  const renderer = new T.WebGLRenderer({
+    antialias: true,
+    alpha: false,
+    powerPreference: "low-power",
+  });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  const canvas = renderer.domElement;
+  host.prepend(canvas);
+  const materials = new Map<string, T.MeshStandardMaterial>();
+  function matte(color: Paint) {
+    if (typeof color !== "string") return color;
+    if (!materials.has(color))
+      materials.set(
+        color,
+        new T.MeshStandardMaterial({ color, roughness: 0.79 }),
+      );
+    return materials.get(color)!;
+  }
+  function flat(color: string) {
+    return new T.MeshBasicMaterial({ color });
+  }
+  function add<P extends T.Object3D>(
+    root: T.Object3D,
+    item: P,
+    x = 0,
+    y = 0,
+    z = 0,
+  ) {
+    root.add(item);
+    item.position.set(x, y, z);
+    return item;
+  }
+  function group(root: T.Object3D, x = 0, y = 0, z = 0) {
+    return add(root, new T.Group(), x, y, z);
+  }
+  function mesh(
+    root: T.Object3D,
+    geometry: T.BufferGeometry,
+    paint: Paint,
+    x = 0,
+    y = 0,
+    z = 0,
+  ) {
+    const item = add(root, new T.Mesh(geometry, matte(paint)), x, y, z);
+    item.castShadow = item.receiveShadow = !item.material.transparent;
+    return item;
+  }
+  const cube = new T.BoxGeometry(),
+    sphere = new T.SphereGeometry(1, 24, 16);
+  function box(
+    root: T.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    paint: Paint,
+    r = 0,
+  ) {
+    const item = mesh(
+      root,
+      r ? new RoundedBoxGeometry(w, h, d, 2, r) : cube,
+      paint,
+      x,
+      y,
+      z,
+    );
+    if (!r) item.scale.set(w, h, d);
+    return item;
+  }
+  function ball(
+    root: T.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    paint: Paint,
+  ) {
+    const item = mesh(root, sphere, paint, x, y, z);
+    item.scale.set(w, h, d);
+    return item;
+  }
+  function cylinder(
+    root: T.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    h: number,
+    paint: Paint,
+    bottom = r,
+    segments = 40,
+  ) {
+    return mesh(
+      root,
+      new T.CylinderGeometry(r, bottom, h, segments),
+      paint,
+      x,
+      y,
+      z,
+    );
+  }
+  function rod(
+    root: T.Object3D,
+    start: Point,
+    end: Point,
+    r: number,
+    paint: Paint,
+  ) {
+    const a = new T.Vector3(...start),
+      b = new T.Vector3(...end),
+      center = a.clone().lerp(b, 0.5);
+    const item = cylinder(
+      root,
+      center.x,
+      center.y,
+      center.z,
+      r,
+      a.distanceTo(b),
+      paint,
+      r,
+      10,
+    );
+    item.quaternion.setFromUnitVectors(
+      new T.Vector3(0, 1, 0),
+      b.sub(a).normalize(),
+    );
+    return item;
+  }
+  function curve(root: T.Object3D, points: Point[], r: number, paint: Paint) {
+    const path = new T.CatmullRomCurve3(
+      points.map((pt) => new T.Vector3(...pt)),
+    );
+    return mesh(root, new T.TubeGeometry(path, 32, r, 8, false), paint);
+  }
+  const gradient = paintTexture(128, 128, (ctx) => {
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, "white");
+    g.addColorStop(0.25, "#ffffff90");
+    g.addColorStop(1, "#ffffff00");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  });
+  function glow(
+    root: T.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    size: number,
+    opacity: number,
+  ) {
+    const item = add(
+      root,
+      new T.Sprite(
+        new T.SpriteMaterial({
+          map: gradient,
+          color: "#ffad48",
+          blending: T.AdditiveBlending,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+        }),
+      ),
+      x,
+      y,
+      z,
+    );
+    item.scale.setScalar(size);
+    return item;
+  }
+  function shadow(
+    root: T.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    d: number,
+  ) {
+    const item = mesh(
+      root,
+      new T.PlaneGeometry(w, d),
+      new T.MeshBasicMaterial({
+        map: gradient,
+        color: "#250f08",
+        opacity: 0.74,
+        transparent: true,
+        depthWrite: false,
+      }),
+      x,
+      y + 0.004,
+      z,
+    );
+    item.rotation.x = -Math.PI / 2;
+  }
+  const woodMap = paintTexture(1024, 256, (ctx) => {
+    ctx.fillStyle = "#e7cfb8";
+    ctx.fillRect(0, 0, 1024, 256);
+    for (let i = 0; i < 500; i++) {
+      const x = rand(i) * 1200 - 200,
+        y = rand(i + 90) * 256;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.bezierCurveTo(
+        x + 160,
+        y - 4,
+        x + 240,
+        y + 6,
+        x + rand(i + 20) * 600,
+        y,
+      );
+      ctx.strokeStyle = i % 2 ? "#63322224" : "#ffeac148";
+      ctx.lineWidth = rand(i + 51) * 2;
+      ctx.stroke();
+    }
+  });
+  const wood = (color: string) =>
+    new T.MeshStandardMaterial({ map: woodMap, color, roughness: 0.64 });
+  const walnut = wood("#8f5336"),
+    honey = wood("#ca8a55"),
+    dark = wood("#59372e");
+  const brass = new T.MeshStandardMaterial({
+    color: "#e2a95a",
+    metalness: 0.28,
+    roughness: 0.37,
+  });
+  const jade = new T.MeshStandardMaterial({
+    color: "#296558",
+    roughness: 0.34,
+  });
+  const cream = "#f6deae",
+    ink = "#302530";
+  const wall = wood("#795548");
+  const artMaps: T.CanvasTexture[] = [];
+  function artwork(
+    w: number,
+    h: number,
+    draw: (ctx: CanvasRenderingContext2D) => void,
+  ) {
+    const map = paintTexture(w, h, draw);
+    artMaps.push(map);
+    return new T.MeshStandardMaterial({ map, roughness: 0.86 });
+  }
+  const hemisphere = add(
+    scene,
+    new T.HemisphereLight("#ffe6d2", "#ca8b76", 1.1),
+  );
+  const sunlight = add(scene, new T.DirectionalLight("#ffd897", 2), 2.8, 4, -4);
+  sunlight.castShadow = true;
+  Object.assign(sunlight.shadow.camera, {
+    left: -5,
+    right: 5,
+    bottom: -4,
+    top: 4,
+    near: 0.1,
+    far: 15,
+  });
+  sunlight.shadow.mapSize.set(1024, 1024);
+  sunlight.shadow.normalBias = 0.012;
+  const fill = add(
+    scene,
+    new T.PointLight("#ffb365", 5, 8, 1.6),
+    2.65,
+    2.2,
+    1.1,
+  );
+  add(scene, new T.PointLight("#ffad60", 4.6, 6, 1.5), -2.75, 2.72, 0.24);
+  const lampLight = add(
+    scene,
+    new T.SpotLight("#ffb44e", 5, 5, 1.02, 0.72, 1.65),
+    -1.54,
+    1.13,
+    0.15,
+  );
+  lampLight.target = add(scene, new T.Object3D(), -1.1, 0, 0.42);
+  lampLight.castShadow = true;
+  lampLight.shadow.mapSize.set(512, 512);
+  lampLight.shadow.bias = -0.0003;
+  lampLight.shadow.normalBias = 0.006;
+  const updateView = createCabinView(scene, rand);
+  const outside = group(scene);
+  for (let i = 0; i < 13; i++) {
+    const x = (i - 6) * 1.89,
+      y = -1.31 + rand(i + 11) * 0.54;
+    box(outside, x, y, -6.9, 1.05, 1.5, 1, flat("#374451"));
+    cylinder(
+      outside,
+      x,
+      y + 0.97,
+      -6.9,
+      0.02,
+      0.64,
+      flat("#4b3e49"),
+      1.12,
+      4,
+    ).rotation.y = 0.785;
+    box(outside, x, y + 0.704, -6.9, 1.57, 0.078, 1.57, flat("#26283b"));
+    box(outside, x, y + 0.033, -6.37, 0.18, 0.55, 0.062, flat("#232d43"));
+    box(outside, x + 0.32, y + 1.18, -6.94, 0.11, 0.45, 0.12, flat("#3b3944"));
+    for (let j = -1; j <= 1; j += 2) {
+      box(
+        outside,
+        x + j * 0.21,
+        y + 0.46,
+        -6.35,
+        0.17,
+        0.24,
+        0.04,
+        flat("#ffd78c"),
+      );
+      box(
+        outside,
+        x + j * 0.21,
+        y + 0.46,
+        -6.32,
+        0.018,
+        0.24,
+        0.02,
+        flat("#674555"),
+      );
+      box(
+        outside,
+        x + j * 0.21,
+        y + 0.48,
+        -6.315,
+        0.17,
+        0.018,
+        0.02,
+        flat("#674555"),
+      );
+      glow(outside, x + j * 0.21, y + 0.46, -6.3, 0.77, 0.67);
+    }
+  }
+
+  const saplings = new T.InstancedMesh(
+    new T.ConeGeometry(1, 1, 10),
+    flat("#1d2637"),
+    135,
+  );
+  const pose = new T.Object3D();
+  for (let i = 0; i < 45; i++) {
+    const x = (i - 22) * 0.315;
+    const height = 0.36 + rand(i + 64) * 0.86;
+    for (let j = 0; j < 3; j++) {
+      pose.position.set(x, -1.65 + height * 0.83 - j * 0.24, -4.8 + rand(i));
+      pose.scale.set(0.17 + j * 0.061, 0.55, 0.17 + j * 0.061);
+      pose.updateMatrix();
+      saplings.setMatrixAt(i * 3 + j, pose.matrix);
+    }
+  }
+  outside.add(saplings);
+  outside.traverse((node) => (node.castShadow = false));
+  const rain = group(scene);
+  const drops = new T.InstancedMesh(
+    sphere,
+    new T.MeshBasicMaterial({
+      color: "#d8f2ff",
+      transparent: true,
+      opacity: 0.57,
+      depthWrite: false,
+    }),
+    184,
+  );
+  rain.add(drops);
+  drops.frustumCulled = false;
+  const droplet = new T.Object3D();
+  // Walls, deep casings, windowsill and work surface.
+  for (const side of [-1, 1]) {
+    box(scene, side * 3.32, 1, -1.58, 2.24, 7, 0.25, wall);
+    box(scene, side * 4.32, 1, 1.9, 0.26, 7, 7.1, wall);
+    box(scene, side * 2.24, 1.96, -1.36, 0.15, 3.38, 0.29, walnut, 0.015);
+    box(scene, side * 2.13, 1.96, -1.35, 0.06, 3.26, 0.12, honey);
+    box(scene, side * 0.86, 1.96, -1.38, 0.058, 3.28, 0.12, walnut);
+    for (let row = 0; row < 12; row++) {
+      const y = 0.113 + row * 0.296;
+      box(
+        scene,
+        side * 3.3,
+        y,
+        -1.43,
+        2.08,
+        0.289,
+        0.066,
+        row % 3 === 1 ? walnut : wall,
+        0.008,
+      );
+      box(scene, side * 4.16, y, 1.68, 0.08, 0.289, 6.19, wall, 0.009);
+    }
+    box(scene, side * 2.33, 1.96, -1.298, 0.054, 3.42, 0.1, honey, 0.012);
+    box(scene, side * 3.3, 0.45, -1.36, 2.03, 0.087, 0.14, dark, 0.016);
+    box(scene, side * 4.11, 1, -1.31, 0.2, 6, 0.2, dark);
+  }
+  box(scene, 0, -0.9, -1.58, 4.4, 2.6, 0.25, wall);
+  box(scene, 0, 4.34, -1.58, 4.4, 1.5, 0.25, wall);
+  box(scene, 0, 3.59, -1.34, 4.66, 0.17, 0.3, walnut);
+  box(scene, 0, 2.56, -1.36, 4.39, 0.065, 0.13, walnut);
+  box(scene, 0, 0.38, -1.23, 4.79, 0.14, 0.62, honey, 0.034);
+  box(scene, 0, 0.25, -1.36, 4.55, 0.18, 0.23, walnut);
+  box(scene, 0, -1.55, 0, 10, 0.14, 13, dark);
+  for (let i = 0; i < 6; i++)
+    box(
+      scene,
+      0,
+      -0.085,
+      -1.095 + i * 0.446,
+      7.65,
+      0.17,
+      0.445,
+      i % 2 ? honey : wood("#c58958"),
+      0.012,
+    );
+  box(scene, 0, -0.29, 0.98, 7.39, 0.27, 0.18, walnut);
+  for (const x of [-3.48, 3.48])
+    box(scene, x, -0.81, 0.97, 0.24, 1.55, 0.24, walnut);
+  const strands: Point[] = [
+    [-3.95, 3.51, -0.99],
+    [-2.25, 2.83, -1.06],
+    [-0.94, 2.46, -1.09],
+    [1.29, 2.94, -1.07],
+    [2.87, 2.47, -0.91],
+    [4, 2.88, -0.9],
+  ];
+  const cord = new T.CatmullRomCurve3(
+    strands.map((pt) => new T.Vector3(...pt)),
+  );
+  mesh(scene, new T.TubeGeometry(cord, 80, 0.011, 7, false), ink);
+  const bulbs: T.Sprite[] = [];
+  for (let i = 0; i < 26; i++) {
+    const p = cord.getPointAt((i + 0.5) / 26);
+    cylinder(scene, p.x, p.y - 0.04, p.z, 0.021, 0.08, ink);
+    ball(scene, p.x, p.y - 0.12, p.z, 0.043, 0.064, 0.043, flat("#fff0b1"));
+    bulbs.push(glow(scene, p.x, p.y - 0.12, p.z + 0.035, 0.42, 0.8));
+  }
+  function books(x: number, y: number, z: number, count: number) {
+    const colors = [
+      "#8a4141",
+      "#466059",
+      "#d29d64",
+      "#50657c",
+      "#925139",
+      "#d9b17d",
+    ];
+    for (let i = 0; i < count; i++) {
+      const w = 0.09 + rand(i + x) * 0.08,
+        h = 0.35 + rand(i + 12) * 0.24;
+      const book = group(scene, x + w / 2, y, z);
+      if (i === count - 1) book.rotation.z = -0.18;
+      box(book, 0, h / 2, 0, w, h, 0.27, colors[i % 6], 0.01);
+      for (const ty of [0.06, h - 0.07, h - 0.095])
+        box(book, 0, ty, 0.138, w * 0.84, 0.009, 0.008, brass);
+      x += w + 0.009;
+    }
+  }
+  for (const y of [0.92, 1.91]) {
+    box(scene, 3.23, y, -1.14, 1.72, 0.09, 0.56, walnut, 0.018);
+    books(2.62, y + 0.05, -1.12, y > 1 ? 7 : 9);
+  }
+  box(scene, -3.24, 0.77, -1.16, 1.72, 0.09, 0.52, honey, 0.02);
+  books(-4, 0.82, -1.14, 7);
+  function plant(x: number, y: number, z: number, s: number) {
+    const p = group(scene, x, y, z);
+    p.scale.setScalar(s);
+    cylinder(p, 0, 0.19, 0, 0.235, 0.38, "#c16b49", 0.164);
+    cylinder(p, 0, 0.355, 0, 0.247, 0.074, "#dd8656");
+    cylinder(p, 0, 0.397, 0, 0.217, 0.016, "#382d28");
+    for (let i = 0; i < 15; i++) {
+      const a = i * 2.4,
+        r = 0.13 + rand(i) * 0.35,
+        h = 0.78 + rand(i + 4) * 0.49;
+      const end: Point = [Math.cos(a) * r, h, Math.sin(a) * r];
+      rod(p, [0, 0.36, 0], end, 0.012, "#425830");
+      const leaf = ball(
+        p,
+        ...end,
+        0.109,
+        0.24,
+        0.044,
+        ["#416641", "#728949", "#35614a"][i % 3],
+      );
+      leaf.rotation.order = "YXZ";
+      leaf.rotation.y = 1.57 - a;
+      leaf.rotation.x = r * 2.6;
+    }
+    shadow(p, 0, 0, 0, 0.76, 0.72);
+  }
+  plant(1.66, 0.45, -1.14, 0.75);
+  plant(-1.78, 0.45, -1.18, 0.56);
+  plant(3.26, 0, 0.26, 1.45);
+  plant(3.74, 1.96, -1.08, 0.56);
+  plant(-3.24, 0, 0.3, 1.15);
+  // Heart-shaped leaves grow on alternating sides of the stems.
+  const heart = new T.Shape();
+  heart.moveTo(0, 0);
+  heart.bezierCurveTo(-0.35, 0.36, -0.87, -0.08, 0, -1);
+  heart.bezierCurveTo(0.87, -0.08, 0.35, 0.36, 0, 0);
+  const leafShape = new T.ShapeGeometry(heart, 9);
+  const ivyColors = ["#315239", "#65803f", "#829948", "#456b41"].map(
+    (color) => new T.MeshStandardMaterial({ color, side: T.DoubleSide }),
+  );
+  const vines: T.Group[] = [];
+  function ivy(x: number, y: number, z: number, length: number) {
+    const root = group(scene, x, y, z);
+    vines.push(root);
+    const path: Point[] = [];
+    const count = Math.ceil(length / 0.093);
+    for (let j = 0; j <= count; j++) {
+      const f = j / count;
+      const u = 0.055 * Math.sin(f * 9 + x * 4) + f * 0.07;
+      const pos: Point = [u, -f * length, 0.035 * Math.sin(j * 0.62)];
+      path.push(pos);
+      const sign = j % 2 === 0 ? 1 : -1;
+      const leaf = mesh(
+        root,
+        leafShape,
+        ivyColors[Math.floor(rand(j + x) * 4)],
+        ...pos,
+      );
+      leaf.scale.setScalar((0.19 + rand(x + j + 1) * 0.095) * (1 - 0.48 * f));
+      leaf.rotation.set(
+        0.27 + 0.34 * rand(j),
+        sign * rand(j + 1) * 0.53,
+        sign * (0.56 + 0.53 * rand(j + 3)),
+      );
+    }
+    curve(root, path, 0.009, "#46562e");
+  }
+  ivy(-2.19, 3.29, -1.1, 1.44);
+  ivy(-2.06, 3.19, -1.08, 1.05);
+  ivy(2.04, 3.34, -1.08, 1.82);
+  ivy(2.26, 3.21, -1.04, 1.18);
+  ivy(3.69, 2.17, -0.824, 0.95);
+  ivy(-3.76, 0.88, -0.884, 0.6);
+  const candle = group(scene, 1.06, 0.451, -1.047);
+  shadow(candle, 0, 0, 0, 0.52, 0.46);
+  cylinder(candle, 0, 0.028, 0, 0.164, 0.042, brass);
+  cylinder(candle, 0, 0.16, 0, 0.123, 0.242, "#ffe4bb");
+  cylinder(candle, 0, 0.287, 0, 0.009, 0.048, ink);
+  const flame = ball(candle, 0, 0.353, 0, 0.026, 0.068, 0.026, flat("#fff5ba"));
+  const flameHalo = glow(candle, 0, 0.36, 0.022, 0.67, 0.94);
+  const flicker = add(
+    candle,
+    new T.PointLight("#ff9741", 0.48, 1.76, 1.62),
+    0,
+    0.397,
+    0.14,
+  );
+  function stackedBook(
+    x: number,
+    y: number,
+    z: number,
+    angle: number,
+    color: string,
+  ) {
+    const b = group(scene, x, y, z);
+    b.rotation.y = angle;
+    box(b, 0, 0.053, 0, 0.662, 0.085, 0.418, "#e4c39d", 0.006);
+    box(b, 0, 0.056, 0.214, 0.691, 0.117, 0.032, color, 0.014);
+    for (const height of [0.008, 0.107])
+      box(b, 0, height, 0, 0.694, 0.016, 0.454, color, 0.006);
+    for (const offset of [-0.275, -0.246, 0.246, 0.275])
+      box(b, offset, 0.058, 0.232, 0.009, 0.098, 0.006, brass);
+  }
+  stackedBook(-1.16, 0.45, -1.15, 0.02, "#673d35");
+  stackedBook(-1.15, 0.567, -1.14, 0.12, "#3c6a65");
+  stackedBook(-1.18, 0.684, -1.14, -0.08, "#af6f40");
+  const pot = group(scene, -0.84, 0, -0.457);
+  shadow(pot, 0, 0, 0, 0.55, 0.53);
+  cylinder(pot, 0, 0.158, 0, 0.126, 0.31, "#3e6c64", 0.105);
+  cylinder(pot, 0, 0.315, 0, 0.131, 0.028, brass);
+  cylinder(pot, 0, 0.336, 0, 0.113, 0.014, ink);
+  for (let i = 0; i < 6; i++) {
+    const x = (rand(i + 5) - 0.5) * 0.36,
+      z = (rand(i) - 0.5) * 0.24;
+    const h = 0.52 + rand(i) * 0.27;
+    const colors = ["#ba7241", "#274146", "#a43126"];
+    rod(pot, [0, 0.143, 0], [x, h, z], 0.018, colors[i % 3]);
+    rod(pot, [x, h, z], [x * 1.03, h + 0.026, z], 0.019, brass);
+  }
+  // Small prints on the boards, and a pair of postcards on the side wall.
+  for (const [x, y, z, rot, style] of [
+    [-2.54, 1.34, -1.36, 0.09, 1],
+    [2.92, 0.595, -1.275, -0.08, 0],
+    [-4.095, 1.62, -0.29, 0.04, 0],
+    [4.095, 1.62, -0.22, -0.08, 1],
+  ]) {
+    const print = group(scene, x, y, z);
+    const size = Math.abs(x) > 4 ? 0.76 : 0.37;
+    print.rotation.order = "YXZ";
+    print.rotation.y = Math.abs(x) > 4 ? (-Math.sign(x) * Math.PI) / 2 : 0;
+    print.rotation.z = rot;
+    mesh(
+      print,
+      new T.PlaneGeometry(size, size * 1.095),
+      artwork(360, 394, (c) => postcard(c, style, rand)),
+    );
+    box(
+      print,
+      0,
+      size * 0.54,
+      0.009,
+      0.142,
+      0.048,
+      0.01,
+      "#d7b889",
+    ).rotation.z = -0.1;
+  }
+  const objects: Record<Key, T.Group> = {
+    rain: group(scene, 0, 1.57, -1.43),
+    lamp: group(scene, -2.03, 0, -0.05),
+    vinyl: group(scene, 2.05, 0, 0.21),
+    timer: group(scene, -2.97, 1.94, -1.27),
+  };
+  box(
+    objects.rain,
+    0,
+    0.4,
+    0,
+    4.4,
+    3.18,
+    0.024,
+    new T.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    }),
+  );
+  const clock = objects.timer;
+  for (const [r, z, paint] of [
+    [0.455, 0, dark],
+    [0.42, 0.07, brass],
+    [0.391, 0.083, cream],
+  ] as const) {
+    cylinder(clock, 0, 0, z, r, 0.07, paint).rotation.x = Math.PI / 2;
+  }
+  mesh(
+    clock,
+    new T.CircleGeometry(0.389, 64),
+    artwork(512, 512, clockDial),
+    0,
+    0,
+    0.12,
+  );
+  mesh(clock, new T.TorusGeometry(0.395, 0.011, 8, 64), brass, 0, 0, 0.116);
+  const hands = [0.17, 0.265, 0.31].map((length, i) => {
+    const pivot = group(clock, 0, 0, 0.143 + i * 0.01);
+    box(
+      pivot,
+      0,
+      length / 2,
+      0,
+      i === 2 ? 0.008 : 0.022,
+      length,
+      0.01,
+      i === 2 ? "#b44029" : ink,
+    );
+    return pivot;
+  });
+  ball(clock, 0, 0, 0.18, 0.028, 0.028, 0.022, brass);
+  const lamp = objects.lamp;
+  shadow(lamp, 0, 0, 0, 0.95, 0.76);
+  cylinder(lamp, 0, 0.043, 0, 0.293, 0.085, jade, 0.338);
+  cylinder(lamp, 0, 0.095, 0, 0.236, 0.026, brass);
+  for (const x of [-0.044, 0.044]) {
+    rod(lamp, [x, 0.11, 0], [x - 0.235, 0.75, 0], 0.023, jade);
+    rod(lamp, [x - 0.235, 0.75, 0], [x + 0.438, 1.42, 0.16], 0.024, jade);
+  }
+  for (const pt of [
+    [0, 0.14, 0],
+    [-0.235, 0.75, 0],
+    [0.438, 1.42, 0.16],
+  ] as Point[]) {
+    cylinder(lamp, ...pt, 0.07, 0.138, brass).rotation.x = Math.PI / 2;
+  }
+  const shade = group(lamp, 0.475, 1.339, 0.16);
+  shade.rotation.z = 0.33;
+  cylinder(shade, 0, 0, 0, 0.132, 0.351, jade, 0.363);
+  cylinder(shade, 0, 0.191, 0, 0.092, 0.104, jade);
+  cylinder(shade, 0, -0.18, 0, 0.366, 0.022, brass);
+  const lit = flat("#ffdd8a");
+  cylinder(shade, 0, -0.193, 0, 0.337, 0.009, lit);
+  ball(shade, 0, -0.192, 0, 0.112, 0.097, 0.112, lit);
+  const warmBulb = new T.Color("#fff5be");
+  const pool = glow(shade, 0, -0.272, 0.035, 1.38, 0.6);
+
+  const player = objects.vinyl;
+  player.rotation.y = -0.17;
+  shadow(player, 0, 0, 0, 2, 1.65);
+  for (const x of [-0.56, 0.56])
+    for (const z of [-0.46, 0.46])
+      cylinder(player, x, 0.047, z, 0.066, 0.091, ink);
+  box(player, 0, 0.164, 0, 1.48, 0.21, 1.23, walnut, 0.05);
+  box(player, 0, 0.275, 0, 1.42, 0.045, 1.18, dark, 0.015);
+  box(player, 0, 0.155, 0.615, 1.36, 0.13, 0.012, dark, 0.005);
+  for (const x of [0.46, 0.58])
+    cylinder(player, x, 0.154, 0.641, 0.046, 0.046, brass).rotation.x =
+      Math.PI / 2;
+  for (let i = 0; i < 16; i++)
+    box(
+      player,
+      -0.54 + i * 0.047,
+      0.157,
+      0.626,
+      0.017,
+      0.076,
+      0.014,
+      ink,
+      0.006,
+    );
+  const indicator = flat("#6d4d37");
+  ball(player, 0.324, 0.154, 0.628, 0.018, 0.018, 0.008, indicator);
+  const record = group(player, -0.091, 0.317, 0);
+  cylinder(record, 0, 0, 0, 0.546, 0.053, "#15121e", 0.546, 72);
+  for (let i = 0; i < 8; i++)
+    mesh(
+      record,
+      new T.RingGeometry(0.22 + i * 0.041, 0.224 + i * 0.041, 64),
+      "#47414a",
+      0,
+      0.028,
+      0,
+    ).rotation.x = -Math.PI / 2;
+  cylinder(record, 0, 0.031, 0, 0.167, 0.006, "#cd6039");
+  cylinder(record, 0.089, 0.036, 0, 0.041, 0.005, cream);
+  cylinder(record, 0, 0.047, 0, 0.019, 0.033, brass);
+  cylinder(player, 0.522, 0.332, -0.38, 0.092, 0.106, brass);
+  const arm = group(player, 0.522, 0.398, -0.38);
+  rod(arm, [0, 0, 0], [0, 0, 0.55], 0.019, brass);
+  box(arm, -0.019, 0, 0.6, 0.067, 0.068, 0.142, ink, 0.012);
+  cylinder(player, 0.545, 0.351, 0.416, 0.074, 0.119, brass);
+  const mug = group(scene, 0.74, 0, 0.39);
+  shadow(mug, 0, 0, 0, 0.85, 0.76);
+  cylinder(mug, 0, 0.028, 0, 0.268, 0.044, walnut);
+  cylinder(
+    mug,
+    0,
+    0.23,
+    0,
+    0.183,
+    0.371,
+    artwork(768, 256, (c) => mugGlaze(c, rand)),
+    0.147,
+  );
+  mesh(
+    mug,
+    new T.TorusGeometry(0.176, 0.011, 8, 48),
+    cream,
+    0,
+    0.415,
+    0,
+  ).rotation.x = Math.PI / 2;
+  cylinder(mug, 0, 0.419, 0, 0.162, 0.007, "#472817");
+  mesh(mug, new T.TorusGeometry(0.121, 0.032, 10, 30), cream, 0.185, 0.24, 0);
+  const steam = [0, 1, 2].map((i) => {
+    const mat = new T.MeshBasicMaterial({
+      color: "#fff6de",
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    });
+    return curve(
+      mug,
+      [
+        [0, 0, 0],
+        [0.024, 0.094, 0.01],
+        [-0.025, 0.182, 0],
+        [0.02, 0.289, 0.011],
+      ],
+      0.009,
+      mat,
+    );
+  });
+  const notebook = group(scene, -0.34, 0.023, 0.569);
+  notebook.rotation.y = 0.14;
+  shadow(notebook, 0, -0.023, 0, 2.6, 1.63);
+  box(notebook, 0, 0, 0, 1.51, 0.037, 1.006, "#3d584e", 0.016);
+  for (const sign of [-1, 1]) {
+    box(notebook, 0.364 * sign, 0.045, 0, 0.713, 0.075, 0.962, cream, 0.021);
+    const paper = new T.PlaneGeometry(0.71, 0.957, 32, 1);
+    const positions = paper.attributes.position;
+    for (let j = 0; j < positions.count; j++) {
+      const f = positions.getX(j) / 0.71 + 0.5;
+      positions.setZ(j, 0.039 * Math.sin(f * Math.PI));
+    }
+    paper.computeVertexNormals();
+    mesh(
+      notebook,
+      paper,
+      artwork(512, 688, (c) => journalPage(c, sign < 0, rand)),
+      sign * 0.364,
+      0.084,
+      0,
+    ).rotation.x = -Math.PI / 2;
+  }
+  box(notebook, -0.057, 0.004, 0.522, 0.044, 0.012, 0.183, "#b63828");
+  rod(notebook, [0.19, 0.145, 0.32], [0.46, 0.145, -0.21], 0.021, "#234e48");
+  rod(notebook, [0.46, 0.145, -0.21], [0.48, 0.145, -0.25], 0.019, brass);
+  rod(notebook, [0.48, 0.145, -0.25], [0.494, 0.145, -0.28], 0.009, ink);
+  for (const offset of [0, 0.025])
+    rod(
+      notebook,
+      [0.19 + offset * 0.5, 0.145, 0.32 - offset],
+      [0.198 + offset * 0.5, 0.145, 0.305 - offset],
+      0.022,
+      brass,
+    );
+
+  const blanket = group(scene, -1.752, 0, 0.683);
+  blanket.rotation.y = 0.17;
+  shadow(blanket, 0, 0, 0, 2.15, 1.32);
+  box(blanket, 0, 0.059, 0, 1.37, 0.117, 0.946, "#974338", 0.058);
+  box(blanket, 0, 0.063, 0, 1.375, 0.012, 0.952, "#edb77a", 0.006);
+  for (let i = 0; i < 24; i++) {
+    const x = -0.605 + 0.052 * i;
+    rod(
+      blanket,
+      [x, 0.059, 0.477],
+      [x, 0.029, 0.52 + rand(i) * 0.026],
+      0.011,
+      "#dda773",
+    );
+  }
+  const cat = group(scene, -1.71, 0.09, 0.72);
+  cat.rotation.y = 0.24;
+  shadow(cat, 0, 0, 0, 1.79, 0.99);
+  const fur = "#d58448",
+    stripe = "#a65933";
+  const belly = ball(cat, -0.084, 0.21, 0, 0.518, 0.246, 0.332, fur);
+  const head = group(cat, 0.285, 0.201, 0.121);
+  head.rotation.z = -0.12;
+  ball(head, 0, 0, 0, 0.242, 0.19, 0.212, fur);
+  for (const sign of [-1, 1]) {
+    cylinder(
+      head,
+      0.148 * sign,
+      0.162,
+      0,
+      0.006,
+      0.187,
+      fur,
+      0.108,
+      4,
+    ).rotation.z = -sign * 0.27;
+    const innerEar = cylinder(
+      head,
+      0.148 * sign,
+      0.179,
+      0.048,
+      0.002,
+      0.128,
+      "#ef9b7b",
+      0.065,
+      4,
+    );
+    innerEar.rotation.z = -sign * 0.27;
+    for (let j = -1; j <= 1; j++) {
+      curve(
+        head,
+        [
+          [0.074 * sign, -0.056, 0.211],
+          [sign * 0.155, -0.042 + j * 0.018, 0.218],
+          [sign * 0.229, -0.053 + j * 0.026, 0.193],
+        ],
+        0.0024,
+        "#edd3a1",
+      );
+    }
+    ball(head, 0.045 * sign, -0.057, 0.183, 0.063, 0.052, 0.043, cream);
+    curve(
+      head,
+      [
+        [sign * 0.051, 0.011, 0.21],
+        [sign * 0.087, -0.005, 0.199],
+        [sign * 0.124, 0.016, 0.18],
+      ],
+      0.009,
+      ink,
+    );
+    ball(cat, 0.276 + 0.117 * sign, 0.068, 0.264, 0.122, 0.058, 0.103, cream);
+  }
+  for (let i = -1; i <= 1; i++) {
+    const x = i * 0.054;
+    curve(
+      head,
+      [
+        [x, 0.176, 0.039],
+        [x, 0.148, 0.121],
+        [x, 0.108, 0.173],
+      ],
+      0.009,
+      stripe,
+    );
+  }
+  ball(head, 0, -0.04, 0.231, 0.024, 0.016, 0.013, "#713d35");
+  for (let i = 0; i < 3; i++) {
+    const x = -0.31 + i * 0.132;
+    const arc: Point[] = [];
+    for (let j = 0; j < 8; j++) {
+      const angle = (j - 3) * 0.28,
+        r = Math.sqrt(1 - ((x + 0.084) / 0.517) ** 2);
+      arc.push([
+        x,
+        0.21 + 0.246 * r * Math.cos(angle),
+        0.332 * r * Math.sin(angle),
+      ]);
+    }
+    curve(cat, arc, 0.016, stripe);
+  }
+  curve(
+    cat,
+    [
+      [-0.461, 0.178, 0],
+      [-0.55, 0.12, 0.19],
+      [-0.358, 0.099, 0.31],
+      [0.053, 0.099, 0.35],
+    ],
+    0.083,
+    fur,
+  );
+  ball(cat, 0.064, 0.098, 0.351, 0.102, 0.084, 0.084, cream);
+
+  const dustCount = 78;
+  const dustGeometry = new T.BufferGeometry();
+  const motes = new T.BufferAttribute(new Float32Array(dustCount * 3), 3);
+  dustGeometry.setAttribute("position", motes);
+  const dust = new T.Points(
+    dustGeometry,
+    new T.PointsMaterial({
+      map: gradient,
+      size: 0.032,
+      transparent: true,
+      depthWrite: false,
+      color: "#ffd698",
+      opacity: 0.74,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  dust.frustumCulled = false;
+  scene.add(dust);
+  const anchors: Record<Key, T.Vector3> = {
+    lamp: new T.Vector3(-1.47, 1.45, 0.41),
+    rain: new T.Vector3(0, 1.64, -1.2),
+    timer: new T.Vector3(-2.65, 2.25, -1.08),
+    vinyl: new T.Vector3(2.13, 0.58, 0.36),
+  };
+  const keys = Object.keys(objects) as Key[];
+  const pins = keys.map((key) =>
+    host.querySelector<HTMLElement>('[data-pin="' + key + '"]')!,
+  );
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const ray = new T.Raycaster();
+  const pointer = new T.Vector2();
+  let yaw = 0.126,
+    pitch = 0.224,
+    radius = 5.06;
+  let startX = 0,
+    startY = 0,
+    dragging = false,
+    moved = false;
+  const touches = new Map<number, T.Vector2>();
+  function layout() {
+    const { clientWidth: w, clientHeight: h } = host;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.55, 1900 / w));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.fov = camera.aspect < 1 ? 67 : 46;
+    camera.updateProjectionMatrix();
+  }
+  const resize = new ResizeObserver(layout);
+  resize.observe(host);
+  layout();
+  function hit(e: PointerEvent) {
+    pointer.set(
+      (e.clientX / host.clientWidth) * 2 - 1,
+      1 - (e.clientY / host.clientHeight) * 2,
+    );
+    ray.setFromCamera(pointer, camera);
+    const first = ray
+      .intersectObjects(Object.values(objects), true)
+      .find(
+        (entry) =>
+          !(entry.object instanceof T.Sprite) &&
+          !(
+            entry.object instanceof T.Mesh &&
+            entry.object.material.map === gradient
+          ),
+      );
+    if (!first) return;
+    let node = first.object;
+    while (node.parent && node.parent !== scene) node = node.parent;
+    return keys.find((key) => objects[key] === node);
+  }
+  canvas.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    canvas.setPointerCapture(e.pointerId);
+    touches.set(e.pointerId, new T.Vector2(e.clientX, e.clientY));
+    dragging = true;
+    moved = touches.size > 1;
+    startX = e.clientX;
+    startY = e.clientY;
+    canvas.style.cursor = "grabbing";
+  };
+  const clamp = T.MathUtils.clamp;
+  canvas.onpointermove = (e) => {
+    if (!dragging) {
+      canvas.style.cursor = hit(e) ? "pointer" : "grab";
+      return;
+    }
+    const previous = touches.get(e.pointerId);
+    if (!previous) return;
+    const dx = e.clientX - previous.x,
+      dy = e.clientY - previous.y;
+    const other = [...touches.values()].find((v) => v !== previous);
+    if (other) {
+      const before = previous.distanceTo(other);
+      previous.set(e.clientX, e.clientY);
+      radius = clamp(
+        radius + (before - previous.distanceTo(other)) * 0.01,
+        2.65,
+        6.05,
+      );
+    } else {
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 5) moved = true;
+      yaw = clamp(yaw - dx * 0.0045, -0.89, 0.89);
+      pitch = clamp(pitch + dy * 0.003, 0.02, 0.72);
+      previous.set(e.clientX, e.clientY);
+    }
+  };
+  canvas.onpointerup = (e) => {
+    touches.delete(e.pointerId);
+    dragging = touches.size > 0;
+    if (!moved && !dragging) {
+      const key = hit(e);
+      if (key) read().onToggle(key);
+    }
+    canvas.style.cursor = "grab";
+  };
+  canvas.onpointercancel = () => {
+    dragging = false;
+    touches.clear();
+  };
+  canvas.onwheel = (e) => {
+    e.preventDefault();
+    radius = clamp(radius + e.deltaY * 0.0026, 2.65, 6.05);
+  };
+  const centerObject = (event: Event) => {
+    if (camera.aspect >= 1 || reduced.matches) return;
+    const key = (event as CustomEvent<Key>).detail;
+    yaw = { timer: 0.62, vinyl: -0.59, rain: 0, lamp: 0.46 }[key];
+    pitch = key === "timer" ? 0.11 : 0.24;
+    radius = key === "timer" ? 4.32 : 4.65;
+  };
+  host.addEventListener("view-object", centerObject);
+  const reset = () => {
+    yaw = 0.126;
+    pitch = 0.224;
+    radius = 5.06;
+  };
+  host.addEventListener("center", reset);
+  const projected = new T.Vector3();
+  let angle = yaw,
+    tilt = pitch,
+    distance = radius,
+    rot = 0,
+    time = 0,
+    last = -100,
+    frame = 0,
+    light = read().lamp ? 1 : 0;
+  let previousLight = "";
+  function animate(now: number) {
+    frame = requestAnimationFrame(animate);
+    if (document.hidden || now - last < (dragging ? 12 : 30)) return;
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now;
+    const { period, lamp, vinyl, rain: wet } = read();
+    const night = period === "Cozy night",
+      evening = night || period === "Golden hour";
+    if (!reduced.matches) time += dt;
+    const ease = reduced.matches ? 1 : 1 - Math.exp(-dt * 9);
+    angle += (yaw - angle) * ease;
+    tilt += (pitch - tilt) * ease;
+    distance += (radius - distance) * ease;
+    const portrait = camera.aspect < 1;
+    const targetX = portrait ? clamp(-angle * 4.18, -2.51, 2.51) : 0;
+    const targetY = 0.94 - (5.06 - distance) * 0.225;
+    const viewDistance = distance + (portrait ? 0.74 : 0);
+    camera.position.set(
+      targetX + Math.sin(angle) * viewDistance * Math.cos(tilt),
+      targetY + Math.sin(tilt) * viewDistance,
+      Math.cos(angle) * viewDistance * Math.cos(tilt),
+    );
+    camera.lookAt(targetX, targetY, 0);
+    camera.updateMatrixWorld();
+    keys.forEach((key, i) => {
+      projected.copy(anchors[key]).project(camera);
+      pins[i].style.left = (projected.x + 1) * 50 + "%";
+      pins[i].style.top = (1 - projected.y) * 50 + "%";
+      pins[i].style.visibility =
+        projected.z > 1 || projected.z < 0 ? "hidden" : "";
+    });
+    light += (Number(lamp) - light) * ease;
+    const lighting = period + wet + lamp;
+    if (lighting !== previousLight) {
+      renderer.shadowMap.needsUpdate = true;
+      previousLight = lighting;
+    }
+    updateView(time, period, wet);
+    hemisphere.intensity = (night ? 1.1 : 1.65) - light * 0.41;
+    sunlight.intensity = (wet ? 0.48 : night ? 0.72 : 2.2) - light * 0.32;
+    sunlight.color.set(night ? "#98bbff" : "#ffe3b5");
+    fill.intensity = (evening ? 4.6 : 5.9) - light * 1.2;
+    lampLight.intensity = 0.08 + light * 4.84;
+    pool.material.opacity = 0.04 + light * 0.8;
+    lit.color.set("#aa865a").lerp(warmBulb, light);
+    bulbs.forEach(
+      (bulb, i) =>
+        (bulb.material.opacity = 0.79 + 0.12 * Math.sin(i + time * 1.8)),
+    );
+
+    for (let i = 0; i < dustCount; i++) {
+      motes.setXYZ(
+        i,
+        rand(i) * 4.8 - 2.4 + 0.08 * Math.sin(time * 0.62 + i),
+        0.17 + ((rand(i + 71) * 2.24 + time * 0.046) % 2.24),
+        rand(i + 28) * 2.1 - 0.86,
+      );
+    }
+    motes.needsUpdate = true;
+    const flameMotion = Math.sin(time * 6.1) + 0.5 * Math.cos(time * 11.2);
+    flame.scale.y = 0.066 + flameMotion * 0.008;
+    flame.rotation.z = 0.11 * flameMotion;
+    flameHalo.material.opacity = 0.86 + 0.077 * flameMotion;
+    flicker.intensity = 0.48 + 0.046 * flameMotion;
+    vines.forEach(
+      (vine, index) => (vine.rotation.z = 0.026 * Math.sin(time * 0.8 + index)),
+    );
+    head.rotation.z = -0.12 + 0.015 * Math.sin(time * 1.65);
+    belly.scale.y = 0.246 + Math.sin(time * 1.65) * 0.013;
+    steam.forEach((item, i) => {
+      const f = (time * 0.34 + i / 3) % 1;
+      item.position.set(Math.cos(i + time) * 0.057, 0.424 + f * 0.39, 0);
+      item.rotation.y = time + i * 2;
+      (item.material as T.Material).opacity = Math.sin(f * Math.PI) * 0.31;
+    });
+    if (vinyl && !reduced.matches) rot -= dt * 3.49;
+    record.rotation.y = rot;
+    indicator.color.set(vinyl ? "#ffc663" : "#6d4d37");
+    arm.rotation.y += ((vinyl ? -0.587 : 0) - arm.rotation.y) * ease;
+    const date = new Date();
+    hands[0].rotation.z =
+      (-tau * (date.getHours() + date.getMinutes() / 60)) / 12;
+    hands[1].rotation.z = (-tau * date.getMinutes()) / 60;
+    hands[2].rotation.z = (-tau * date.getSeconds()) / 60;
+    rain.visible = wet;
+    if (wet) {
+      for (let i = 0; i < drops.count; i++) {
+        const progress =
+          (rand(i + 710) + time * (0.04 + rand(i + 20) * 0.32)) % 1;
+        droplet.position.set(
+          (rand(i) - 0.5) * 4.23,
+          3.49 - 3.01 * progress,
+          -1.31,
+        );
+        droplet.scale.set(0.007, 0.014 + rand(i + 81) * 0.046, 0.008);
+        droplet.updateMatrix();
+        drops.setMatrixAt(i, droplet.matrix);
+      }
+      drops.instanceMatrix.needsUpdate = true;
+    }
+    renderer.render(scene, camera);
+  }
+  animate(performance.now());
+  return () => {
+    cancelAnimationFrame(frame);
+    resize.disconnect();
+    host.removeEventListener("center", reset);
+    host.removeEventListener("view-object", centerObject);
+    scene.traverse((obj) => {
+      if (
+        obj instanceof T.Mesh ||
+        obj instanceof T.Sprite ||
+        obj instanceof T.Points
+      ) {
+        obj.geometry.dispose();
+        obj.material.dispose();
+      }
+      if (obj instanceof T.InstancedMesh) obj.dispose();
+    });
+    sunlight.shadow.dispose();
+    lampLight.shadow.dispose();
+    gradient.dispose();
+    woodMap.dispose();
+    artMaps.forEach((map) => map.dispose());
+    renderer.dispose();
+    renderer.forceContextLoss();
+    canvas.remove();
+  };
+}

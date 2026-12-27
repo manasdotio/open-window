@@ -1,0 +1,8 @@
+node_modules/
+dist/
+refrence images/
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="fav-sky" x1="32" y1="12" x2="32" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5a909b"/>
+      <stop offset="0.6" stop-color="#a8cbbd"/>
+      <stop offset="1" stop-color="#f6e0b3"/>
+    </linearGradient>
+    <clipPath id="fav-arch">
+      <path d="M19 49V25a13 13 0 0 1 26 0v24H19Z"/>
+    </clipPath>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="#231c1a"/>
+  <g clip-path="url(#fav-arch)">
+    <rect x="18" y="11" width="28" height="38" fill="url(#fav-sky)"/>
+    <circle cx="32" cy="26" r="5.5" fill="#ffeab0"/>
+    <rect x="18" y="38" width="28" height="12" fill="#3a7678"/>
+    <path d="M24 42.5c2.7-1.2 5.3-1.2 8 0s5.3 1.2 8 0" stroke="#eaf8f3" stroke-opacity="0.8" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+  <path d="M19 49V25a13 13 0 0 1 26 0v24" stroke="#f7ebd0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M19 25L10.5 20.5v29L19 49Z" fill="#352a25" stroke="#f7ebd0" stroke-width="2.3" stroke-linejoin="round"/>
+  <path d="M45 25l8.5-4.5v29L45 49Z" fill="#3e312b" stroke="#f7ebd0" stroke-width="2.3" stroke-linejoin="round"/>
+  <path d="M8.5 49.5h47" stroke="#f7ebd0" stroke-width="2.8" stroke-linecap="round"/>
+</svg>

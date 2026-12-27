@@ -1,0 +1,212 @@
+import { layer, seeded } from "./pondArt";
+import { stoneArt } from "./gardenArt";
+
+// The gravel banks slope into a winding channel. Pebbles lose contrast
+// as the water deepens, but sand ridges still show through.
+export function skyBed(width: number, height: number, scale: number) {
+  const ratio = Math.min(1, Math.sqrt(440000 / (width * height)));
+  const w = Math.ceil(width * ratio),
+    h = Math.ceil(height * ratio);
+  const s = scale * ratio;
+  const floor = layer(w, h),
+    rand = seeded(381);
+  floor.fillStyle = "#abbaa9";
+  floor.fillRect(0, 0, w, h);
+  const stones = Array.from(
+    { length: 14 },
+    (_, i) => stoneArt(46, 13 + i).image,
+  );
+  function rock(x: number, y: number, r: number) {
+    const tile = stones[Math.floor(rand() * stones.length)];
+    floor.drawImage(tile, x - 2 * r, y - 2 * r, r * 4, r * 4);
+  }
+  for (let i = 0; i < 8600; i++) {
+    const x = rand() * w,
+      y = rand() * h;
+    rock(x, y, (2.5 + rand() ** 2 * 11) * s);
+  }
+  for (let i = 0; i < 50; i++) {
+    const x = rand() * w,
+      y = rand() * h;
+    for (let j = 0; j < 24; j++) {
+      rock(
+        x + (rand() - 0.5) * 130 * s,
+        y + (rand() - 0.5) * 95 * s,
+        (4 + rand() ** 3 * 13) * s,
+      );
+    }
+  }
+  // A multi-scale, smoothly interpolated height field breaks up the shelves.
+  const noise = new Float32Array(256 * 256).map(() => rand() - 0.5);
+  function sample(x: number, y: number) {
+    const ix = Math.floor(x),
+      iy = Math.floor(y);
+    const fx = x - ix,
+      fy = y - iy,
+      idx = (iy & 255) * 256;
+    const a = idx + (ix & 255),
+      b = idx + ((ix + 1) & 255);
+    return (
+      (noise[a] * (1 - fx) + noise[b] * fx) * (1 - fy) +
+      (noise[(a + 256) & 65535] * (1 - fx) + noise[(b + 256) & 65535] * fx) * fy
+    );
+  }
+  const pixels = floor.getImageData(0, 0, w, h),
+    source = pixels.data;
+  const depth = new Float32Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const channel = x / w - 0.61 - 0.1 * Math.sin((y / h) * 5.8 - 1.35);
+      const terrain =
+        sample(x / (115 * s), y / (115 * s)) * 0.38 +
+        sample(x / (36 * s), y / (36 * s)) * 0.21 +
+        sample(x / (9 * s), y / (9 * s)) * 0.095;
+      const slope = Math.min(1, Math.abs(channel + terrain * 0.15) * 3.78);
+      const shelf = Math.min(
+        1,
+        Math.max(0, slope * slope * (3 - 2 * slope) * 0.91 + terrain * 0.52),
+      );
+      const i = y * w + x,
+        k = i * 4;
+      depth[i] = 1 - shelf * 0.67;
+      const value =
+        (source[k] * 0.5 + source[k + 1] * 0.5 - 127) *
+        (0.032 + (0.43 + terrain * 0.45) * shelf);
+      const ridges = Math.sin(
+        ((x + 0.34 * y) / s) * 0.26 +
+          3.7 * Math.sin((y / s) * 0.026) +
+          terrain * 3,
+      );
+      const light =
+        terrain * 26 + value + rand() * 3 + (1 - shelf) * ridges * 5;
+      source[k] = 53 + shelf * 71 + light;
+      source[k + 1] = 136 + shelf * 80 + light * 0.89;
+      source[k + 2] = 181 + shelf * 38 + light * 0.71;
+    }
+  const grass = [
+    [0.055, 0.41, 0.85],
+    [0.91, 0.87, 0.91],
+    [0.24, 0.95, 0.75],
+  ].flatMap(([u, v, size]) =>
+    Array.from({ length: 18 }, () => {
+      const x = u * width + (rand() - 0.5) * 31 * scale * size,
+        y = v * height + (rand() - 0.5) * 18 * scale * size;
+      const length = (18 + rand() * 55) * scale * size;
+      return {
+        x,
+        y,
+        length,
+        angle: rand() * 1.96 - 1.59 + 0.64 * Math.sin(u * 23 + v * 8),
+        phase: rand() * 6.28,
+        tint: rand(),
+      };
+    }),
+  );
+  const view = layer(w, h);
+  const image = view.createImageData(w, h);
+  const out = image.data;
+  // Sample wave normals on a coarse grid and interpolate the bent rays
+  // between samples. Depth determines how far a stone appears to shift.
+  const step = 6,
+    cols = Math.ceil(w / step) + 1,
+    rows = Math.ceil(h / step) + 1;
+  const dx = new Float32Array(cols * rows),
+    dy = new Float32Array(cols * rows);
+  const light = new Float32Array(cols * rows);
+  function draw(c: CanvasRenderingContext2D, time: number, rain: boolean) {
+    const t = time * 0.65;
+    for (let y = 0, i = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++, i++) {
+        const u = (x * step) / s,
+          v = (y * step) / s;
+        const a = u * 0.037 + v * 0.054 + t * 1.8 + Math.sin(u * 0.018 - t);
+        const b = v * 0.081 - u * 0.024 - t * 1.37 + Math.cos(v * 0.035 + t);
+        const d = u * 0.097 + v * 0.016 + t * 1.67 + Math.sin(v * 0.06 - t);
+        const power = s * (rain ? 1.55 : 1);
+        dx[i] =
+          power * (1.9 * Math.cos(a) - 0.86 * Math.cos(b) + 0.8 * Math.cos(d));
+        dy[i] =
+          power * (1.6 * Math.cos(a) + 1.67 * Math.cos(b) + 0.4 * Math.cos(d));
+        // Converging rays form brighter streaks on the bottom.
+        const focus =
+          Math.sin(a) * 0.32 + Math.sin(b) * 0.42 + Math.sin(d) * 0.26;
+        light[i] = focus * 6 + Math.max(0, focus - 0.42) ** 2 * 111;
+      }
+    for (let y = 0; y < h; y++) {
+      const row = Math.floor(y / step) * cols,
+        f = (y % step) / step;
+      for (let x = 0; x < w; x += step) {
+        const a = row + x / step,
+          b = a + cols;
+        let u = dx[a] * (1 - f) + dx[b] * f,
+          v = dy[a] * (1 - f) + dy[b] * f,
+          l = light[a] * (1 - f) + light[b] * f;
+        const du = (dx[a + 1] * (1 - f) + dx[b + 1] * f - u) / step,
+          dv = (dy[a + 1] * (1 - f) + dy[b + 1] * f - v) / step;
+        const dl = (light[a + 1] * (1 - f) + light[b + 1] * f - l) / step;
+        const end = Math.min(w, x + step);
+        for (let j = x; j < end; j++, u += du, v += dv, l += dl) {
+          const i = y * w + j,
+            deep = depth[i],
+            k = i * 4;
+          const px = Math.max(0, Math.min(w - 1.001, j + u * deep)),
+            py = Math.max(0, Math.min(h - 1.001, y + v * deep));
+          const p = ((py | 0) * w + (px | 0)) * 4,
+            fx = px - (px | 0),
+            fy = py - (py | 0);
+          for (let channel = 0; channel < 3; channel++) {
+            const n = p + channel,
+              m = n + w * 4;
+            out[k + channel] =
+              (source[n] * (1 - fx) + source[n + 4] * fx) * (1 - fy) +
+              (source[m] * (1 - fx) + source[m + 4] * fx) * fy +
+              l;
+          }
+          out[k + 3] = 255;
+        }
+      }
+    }
+    view.putImageData(image, 0, 0);
+    c.drawImage(view.canvas, 0, 0, width, height);
+    // Individual ribbons flex from fixed roots with a delay towards the tips.
+    for (const blade of grass) {
+      const { x, y, length, angle, phase, tint } = blade;
+      const bend = Math.sin(t * 1.57 + x * 0.018 + y * 0.01) * 0.23;
+      const a = angle + bend + 0.08 * Math.sin(phase + t * 2);
+      const tx = x + length * Math.cos(a),
+        ty = y + length * Math.sin(a);
+      const curve = Math.sin(t * 2 + phase) * length * 0.15;
+      const half = (2 + tint * 3.6) * scale;
+      const fill = c.createLinearGradient(x, y, tx, ty);
+      fill.addColorStop(0, "#0b53662a");
+      fill.addColorStop(0.21, "#12515fa8");
+      fill.addColorStop(0.54, tint > 0.5 ? "#509776cd" : "#26756ecd");
+      fill.addColorStop(1, tint > 0.5 ? "#b7e38ebf" : "#57b9a4b9");
+      c.save();
+      c.translate(x, y);
+      c.rotate(a);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.bezierCurveTo(
+        length * 0.25,
+        curve - half,
+        length * 0.6,
+        -curve - half,
+        length,
+        0,
+      );
+      c.bezierCurveTo(
+        length * 0.6,
+        -curve + half,
+        length * 0.25,
+        curve + half,
+        0,
+        0,
+      );
+      c.restore();
+      c.fillStyle = fill;
+      c.fill();
+    }
+  }
+  return draw;
+}

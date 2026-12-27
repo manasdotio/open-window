@@ -1,0 +1,844 @@
+﻿:root {
+  font-family: "Segoe UI", sans-serif;
+  background: #332323;
+  color: #fff7df;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+}
+.scene,
+canvas,
+.scene:after,
+main {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+}
+canvas {
+  cursor: grab;
+  touch-action: none;
+  display: block;
+}
+.scene:after {
+  content: "";
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 45%, transparent 50%, #1d0e1538),
+    linear-gradient(#190d154d, transparent 21%, transparent 72%, #160c1685);
+}
+button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+button:focus-visible {
+  outline: 2px solid #ffe299;
+  outline-offset: 3px;
+}
+header,
+.brand,
+.glass,
+.guide,
+.period {
+  display: flex;
+  align-items: center;
+}
+header {
+  position: absolute;
+  top: 17px;
+  left: 22px;
+  right: 22px;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.brand {
+  font:
+    500 25px Georgia,
+    serif;
+  letter-spacing: -1.35px;
+  gap: 8px;
+  text-shadow: 0 2px 8px #1a0f13;
+}
+.brand svg {
+  width: 22px;
+  height: 22px;
+}
+.glass {
+  pointer-events: auto;
+  background: #251d1bbf;
+  backdrop-filter: blur(19px);
+  border: 1px solid #ffe8bd45;
+  box-shadow:
+    inset 0 1px #ffffff10,
+    0 8px 25px #180a1533;
+  border-radius: 60px;
+  padding: 5px;
+}
+.glass button {
+  border-radius: 40px;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 12px;
+  transition: background 0.2s;
+}
+.glass button:hover {
+  background: #fff9ee20;
+}
+.glass svg {
+  width: 17px;
+  stroke-width: 1.7;
+}
+.dock {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+}
+.controls {
+  padding: 7px;
+  gap: 4px;
+}
+.dock-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  margin: 8px auto 0;
+}
+.quick-tools,
+.system-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+}
+.system-tools button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+}
+.quick-tools button {
+  height: 32px;
+  padding: 0 9px;
+  gap: 5px;
+  border-radius: 18px;
+  font-size: 11px;
+}
+.quick-tools svg {
+  width: 15px;
+  height: 15px;
+}
+.controls button {
+  padding: 0 13px;
+  height: 38px;
+  font-weight: 500;
+}
+.controls [aria-pressed="true"] {
+  background: #f6d49e;
+  color: #39271c;
+}
+.controls .timer {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+}
+.controls .timer svg:last-child {
+  width: 12px;
+  fill: currentColor;
+}
+.guide,
+.period {
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  text-shadow:
+    0 1px 5px #13090a,
+    0 0 6px #190d10;
+}
+.guide {
+  margin-bottom: 10px;
+  white-space: nowrap;
+}
+.period {
+  position: absolute;
+  left: 32px;
+  bottom: 48px;
+  gap: 9px;
+  pointer-events: none;
+}
+.pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 42px;
+  height: 42px;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+.pin.shown,
+.pin:focus-visible {
+  pointer-events: auto;
+  opacity: 1;
+}
+.pin:before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  background: #fff5dd;
+  border: 1px solid #fff7e3;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 6px #fff8d838,
+    0 0 0 7px #fff9d968,
+    0 2px 7px #170e13;
+}
+.pin.active:before {
+  background: #ffb75d;
+}
+.pin span {
+  position: absolute;
+  top: 100%;
+  font-size: 13px;
+  background: #291d19e6;
+  border-radius: 8px;
+  padding: 7px 12px;
+  opacity: 0;
+  pointer-events: none;
+}
+.pin:hover span,
+.pin:focus-visible span {
+  opacity: 1;
+}
+.touch,
+.sr {
+  display: none;
+}
+.notice {
+  position: absolute;
+  top: 15%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 22px;
+}
+@media (max-width: 890px) {
+  .period {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .touch {
+    display: inline;
+  }
+  .mouse {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  header {
+    top: 14px;
+    left: 15px;
+    right: 15px;
+  }
+  .brand {
+    font-size: 24px;
+    gap: 6px;
+  }
+  .brand svg {
+    width: 23px;
+  }
+  .tools button {
+    height: 33px;
+    padding: 0 8px;
+  }
+  .tools svg {
+    width: 17px;
+  }
+  .dock {
+    bottom: 20px;
+  }
+  .controls {
+    gap: 0;
+    padding: 4px;
+  }
+  .controls button {
+    flex-direction: column;
+    gap: 4px;
+    height: 58px;
+    width: clamp(58px, 18vw, 80px);
+    font-size: 12px;
+    border-radius: 23px;
+  }
+  .controls .timer svg:last-child {
+    display: none;
+  }
+  .controls {
+    border-radius: 28px;
+  }
+}
+.scenes {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 3px;
+}
+.scenes button {
+  padding: 0 18px;
+}
+.scenes button[aria-pressed="true"] {
+  background: #fff3d7;
+  color: #362a24;
+}
+.river .glass {
+  background: #171c34bc;
+  border-color: #d2efeb4d;
+}
+.river .controls button[aria-pressed="true"] {
+  background: #ffe1de;
+  color: #492f42;
+}
+.river .pin.active:before {
+  background: #ff9fb1;
+}
+header,
+.dock {
+  z-index: 2;
+}
+@media (max-width: 750px) {
+  .scenes {
+    top: calc(100% + 12px);
+    padding: 4px;
+  }
+  .scenes button {
+    height: 33px;
+    font-size: 13px;
+  }
+}
+@media (max-height: 490px) {
+  .scenes {
+    top: 0;
+  }
+  .brand {
+    font-size: 0;
+  }
+  .guide,
+  .period {
+    display: none;
+  }
+  .dock {
+    bottom: 10px;
+  }
+  header {
+    top: 10px;
+    left: 12px;
+    right: 12px;
+  }
+  .tools button,
+  .scenes button {
+    padding: 0 7px;
+    height: 32px;
+  }
+  .scenes {
+    left: 44px;
+    transform: none;
+  }
+}
+
+.river .scene {
+  background: #313b5b;
+}
+.river .scenes button[aria-pressed="true"] {
+  background: #ffe1de;
+  color: #492f42;
+}
+
+.pond .scene {
+  background: #176974;
+}
+.pond[data-quiet="true"] :is(header, .period, .dock, .notice) {
+  display: none;
+}
+#pondSettings {
+  inset: 88px 32px auto auto;
+  margin: 0;
+  width: min(338px, 94vw);
+  max-height: calc(100dvh - 102px);
+  background: #082f36f2;
+  color: #fff7de;
+  padding: 19px;
+  border: 1px solid #a6f2e454;
+  border-radius: 24px;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 44px #04212c66;
+  font-size: 14px;
+}
+#pondSettings :is(div, label) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+#pondSettings strong {
+  font:
+    23px Georgia,
+    serif;
+}
+#pondSettings select {
+  width: 155px;
+  background: #163f42;
+  color: inherit;
+  font: inherit;
+  border: 1px solid #a6f2e44d;
+  border-radius: 12px;
+  padding: 8px;
+}
+#pondSettings input {
+  accent-color: #f9edcb;
+  width: 19px;
+  height: 19px;
+}
+#pondSettings .hide-ui {
+  width: 100%;
+  padding: 11px;
+  background: #f9edcb;
+  color: #1e4640;
+  border-radius: 24px;
+}
+#pondSettings small {
+  display: block;
+  text-align: center;
+  margin-top: 10px;
+  color: #c3e3db;
+}
+@media (max-width: 1040px) {
+  .pond .tools button {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 540px) {
+  #pondSettings {
+    top: 64px;
+    right: 3vw;
+    max-height: calc(100dvh - 76px);
+  }
+  .pond .tools button {
+    padding-inline: 6px;
+  }
+}
+@media (max-height: 490px) {
+  #pondSettings {
+    top: 64px;
+    right: 12px;
+    max-height: calc(100dvh - 76px);
+  }
+}
+@media (max-width: 355px) {
+  .pond .brand {
+    font-size: 0;
+  }
+}
+.pond canvas {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  cursor: pointer;
+}
+.pond .scene:after {
+  background:
+    radial-gradient(ellipse at center, transparent 48%, #062c343b),
+    linear-gradient(#011f294a, transparent 20%, transparent 78%, #051e344d);
+}
+.pond[data-sky="true"] .scene:after {
+  background: linear-gradient(
+    #275f801a,
+    transparent 15%,
+    transparent 85%,
+    #275f801a
+  );
+}
+.pond[data-sky="true"] :is(.brand, .period, .guide) {
+  color: #123e54;
+  text-shadow: 0 1px 4px #ffffffc9;
+}
+.pond[data-sky="true"] .period:hover {
+  background: #ffffff70;
+}
+.pond .glass {
+  background: #082f36be;
+  border-color: #a6f2e44d;
+}
+.pond .controls button[aria-pressed="true"],
+.pond .scenes button[aria-pressed="true"] {
+  background: #f9edcb;
+  color: #1e4640;
+}
+.pond .period {
+  pointer-events: auto;
+  display: flex;
+  padding: 8px;
+  border-radius: 20px;
+  bottom: 35px;
+}
+.pond .period:hover {
+  background: #0e363a90;
+}
+.pond .guide {
+  font-size: 12px;
+  letter-spacing: 0.1px;
+}
+@media (max-width: 940px) and (min-height: 491px) {
+  .scenes {
+    top: calc(100% + 12px);
+    padding: 4px;
+  }
+  .scenes button {
+    height: 33px;
+    font-size: 13px;
+    padding: 0 12px;
+  }
+  .pond .period {
+    bottom: auto;
+    top: 129px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+  }
+}
+@media (max-width: 540px) {
+  .pond .period {
+    top: 111px;
+  }
+}
+@media (max-height: 490px) {
+  .pond .period {
+    display: none;
+  }
+  .scenes button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 625px) and (max-height: 490px) {
+  .scenes {
+    top: 44px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+.garden .scene {
+  -webkit-touch-callout: none;
+  background: #dfcaa9;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.garden canvas {
+  cursor: crosshair;
+}
+.garden .scene:after {
+  background:
+    radial-gradient(ellipse at 45% 42%, transparent 38%, #48270b30),
+    linear-gradient(#291b104a, transparent 20%, transparent 78%, #321f1657);
+}
+.garden .glass {
+  background: #322d23d9;
+}
+.garden .guide {
+  color: #291a0b;
+  font-weight: 500;
+  text-shadow:
+    0 1px 3px #fff9e0,
+    0 0 6px #fff9e0;
+}
+.garden .guide span + span::before {
+  content: "· ";
+}
+@media (max-width: 540px) {
+  .garden .guide {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .garden .guide span + span::before {
+    content: none;
+  }
+}
+.glass button:disabled {
+  cursor: default;
+  opacity: 0.42;
+  background: transparent;
+}
+@media (max-width: 460px) {
+  .scenes {
+    gap: 1px;
+  }
+  .scenes button {
+    gap: 5px;
+    padding: 0 clamp(6px, 2.2vw, 10px);
+    font-size: 12px;
+  }
+  .scenes svg {
+    width: 16px;
+  }
+  .garden .guide {
+    font-size: 12px;
+  }
+}
+@media (max-width: 360px) {
+  .scenes button {
+    padding: 0 6px;
+  }
+  .scenes svg {
+    width: 14px;
+  }
+  .controls button {
+    width: 18vw;
+  }
+}
+#pondSettings .population {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 155px;
+  border-radius: 12px;
+  background: #163f42;
+  border: 1px solid #a6f2e44d;
+  font-variant-numeric: tabular-nums;
+}
+.population button {
+  font-size: 21px;
+  width: 44px;
+  height: 36px;
+  border-radius: 12px;
+}
+.population button:hover {
+  background: #ffffff17;
+}
+.population button:disabled {
+  opacity: 0.35;
+}
+
+/* Koi pond controls stay legible over the bright sky reflection. */
+.pond .brand {
+  color: #f3fbf7;
+  text-shadow: 0 2px 12px #07334b9c;
+}
+.pond .scenes,
+.pond .tools,
+.pond .controls,
+.pond .quick-tools,
+.pond .system-tools {
+  background: #07394bd1;
+  border-color: #d4f6f280;
+  box-shadow:
+    inset 0 1px #ffffff20,
+    0 10px 30px #06334b45;
+}
+.pond .scenes {
+  gap: 3px;
+  padding: 4px;
+}
+.pond .scenes button {
+  min-height: 32px;
+  border-radius: 32px;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    transform 160ms ease;
+}
+.pond .scenes button:hover {
+  background: #ffffff1c;
+}
+.pond .scenes button[aria-pressed="true"] {
+  box-shadow: 0 2px 9px #052b3540;
+}
+.pond .tools {
+  padding: 4px;
+  gap: 1px;
+}
+.pond .tools button {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  transition: background 160ms ease;
+}
+.pond .tools button:hover {
+  background: #ffffff20;
+}
+.pond .system-tools button:hover,
+.pond .quick-tools button:hover {
+  background: #ffffff20;
+}
+.pond .controls {
+  gap: 3px;
+  padding: 5px;
+  max-width: calc(100vw - 20px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pond .controls::-webkit-scrollbar {
+  display: none;
+}
+.pond .controls button {
+  min-width: 68px;
+  border-radius: 30px;
+  transition:
+    background 160ms ease,
+    transform 160ms ease;
+}
+.pond .controls button:hover {
+  transform: translateY(-1px);
+  background: #ffffff20;
+}
+.pond .controls button[aria-pressed="true"]:hover {
+  background: #fff5d9;
+}
+.pond .koi-counter {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 3px 5px;
+  border: 1px solid #d4f6f238;
+  border-radius: 24px;
+  background: #ffffff12;
+  font-variant-numeric: tabular-nums;
+}
+.pond .koi-counter .koi-label {
+  padding: 0 3px;
+  font-size: 11px;
+}
+.pond .koi-counter output {
+  min-width: 18px;
+  text-align: center;
+  font-size: 12px;
+}
+.pond .koi-counter button {
+  flex: 0 0 24px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: #ffffff17;
+  font-size: 16px;
+  line-height: 1;
+}
+.pond .koi-counter button:hover {
+  background: #ffffff30;
+  transform: none;
+}
+.pond .koi-counter button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#pondSettings:popover-open {
+  animation: settings-in 160ms ease-out both;
+}
+#pondSettings > div:first-child {
+  margin-bottom: 18px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid #d6fff02b;
+}
+#pondSettings > div:first-child button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #ffffff12;
+}
+#pondSettings > div:not(:first-child),
+#pondSettings > label {
+  gap: 12px;
+}
+#pondSettings select,
+#pondSettings .population {
+  box-shadow: inset 0 1px #ffffff0d;
+}
+#pondSettings :is(select, button, input) {
+  accent-color: #d4f4d6;
+}
+#pondSettings :focus-visible {
+  outline: 2px solid #e5ffd9;
+  outline-offset: 2px;
+}
+@keyframes settings-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (max-width: 540px) {
+  .pond .scenes {
+    gap: 0;
+    padding: 3px;
+  }
+  .pond .scenes button {
+    min-height: 32px;
+  }
+  .pond .controls {
+    gap: 1px;
+  }
+  .pond .controls > button {
+    flex: 0 0 54px;
+    min-width: 54px;
+    padding: 0 3px;
+    font-size: 10px;
+  }
+  .pond .controls > button.timer {
+    flex-basis: 68px;
+    min-width: 68px;
+  }
+  .pond .koi-counter {
+    min-height: 34px;
+    gap: 2px;
+    padding: 2px 4px;
+  }
+  .pond .koi-counter .koi-label {
+    padding: 0 2px;
+    font-size: 10px;
+  }
+  .dock-tools {
+    margin-top: 6px;
+  }
+  .system-tools button {
+    width: 30px;
+    height: 30px;
+  }
+  .quick-tools {
+    gap: 1px;
+    padding: 3px;
+  }
+  .quick-tools button {
+    padding: 0 7px;
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pond .scenes button,
+  .pond .tools button,
+  .pond .controls button {
+    transition: none;
+  }
+  .system-tools button,
+  .quick-tools button {
+    transition: none;
+  }
+  #pondSettings:popover-open {
+    animation: none;
+  }
+}

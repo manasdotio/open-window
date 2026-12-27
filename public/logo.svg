@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2c2421"/>
+      <stop offset="1" stop-color="#19161a"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="256" y1="98" x2="256" y2="314" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5a909b"/>
+      <stop offset="0.52" stop-color="#a8cbbd"/>
+      <stop offset="1" stop-color="#f6e0b3"/>
+    </linearGradient>
+    <linearGradient id="water" x1="256" y1="298" x2="256" y2="394" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4e8f8c"/>
+      <stop offset="1" stop-color="#24535c"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="256" y1="158" x2="256" y2="246" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff8e1"/>
+      <stop offset="1" stop-color="#f2c472"/>
+    </linearGradient>
+    <linearGradient id="frame" x1="120" y1="90" x2="392" y2="412" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff5dc"/>
+      <stop offset="1" stop-color="#dfd0b1"/>
+    </linearGradient>
+    <linearGradient id="paneL" x1="78" y1="142" x2="152" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3f332e"/>
+      <stop offset="1" stop-color="#28201d"/>
+    </linearGradient>
+    <linearGradient id="paneR" x1="434" y1="142" x2="360" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4a3c35"/>
+      <stop offset="1" stop-color="#2d2420"/>
+    </linearGradient>
+    <clipPath id="arch">
+      <path d="M158 386V200a98 98 0 0 1 196 0v186H158Z"/>
+    </clipPath>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+  </defs>
+
+  <!-- Squircle badge -->
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect x="1.5" y="1.5" width="509" height="509" rx="114.5" stroke="#ffe8bd" stroke-opacity="0.16" stroke-width="3"/>
+
+  <!-- Subtle outdoor glow behind opening -->
+  <ellipse cx="256" cy="252" rx="118" ry="126" fill="#f3d49b" fill-opacity="0.14" filter="url(#glow)"/>
+
+  <!-- Open landscape inside the arched window -->
+  <g clip-path="url(#arch)">
+    <rect x="150" y="96" width="212" height="296" fill="url(#sky)"/>
+    <!-- Soft sun -->
+    <circle cx="256" cy="190" r="36" fill="url(#sun)"/>
+    <!-- Distant rolling hill -->
+    <path d="M148 294c36-26 76-26 112-4 32 20 68 18 106-12v56H148v-40Z" fill="#638e89" fill-opacity="0.48"/>
+    <!-- Water horizon -->
+    <rect x="150" y="302" width="212" height="90" fill="url(#water)"/>
+    <!-- Sun shimmer & calm ripples -->
+    <path d="M222 318h68" stroke="#fff3d2" stroke-opacity="0.72" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M204 338c17-6 35-6 52 0s35 6 52 0" stroke="#e4f7f1" stroke-opacity="0.58" stroke-width="4" stroke-linecap="round"/>
+    <path d="M216 360c13-4 27-4 40 0s27 4 40 0" stroke="#cfece8" stroke-opacity="0.34" stroke-width="3.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Arched window frame -->
+  <path d="M158 386V200a98 98 0 0 1 196 0v186" stroke="url(#frame)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Left swung-open casement pane (hinged at the jamb below the arch) -->
+  <path d="M154 202L84 166v222l70-2V202Z" fill="url(#paneL)" stroke="url(#frame)" stroke-width="11" stroke-linejoin="round"/>
+  <path d="M154 294L84 278" stroke="#dfd0b1" stroke-opacity="0.55" stroke-width="7" stroke-linecap="round"/>
+  <path d="M119 184v202" stroke="#dfd0b1" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Right swung-open casement pane (hinged at the jamb below the arch) -->
+  <path d="M358 202l70-36v222l-70-2V202Z" fill="url(#paneR)" stroke="url(#frame)" stroke-width="11" stroke-linejoin="round"/>
+  <path d="M358 294l70-16" stroke="#dfd0b1" stroke-opacity="0.55" stroke-width="7" stroke-linecap="round"/>
+  <path d="M393 184v202" stroke="#dfd0b1" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Window sill -->
+  <path d="M68 388h376" stroke="url(#frame)" stroke-width="15" stroke-linecap="round"/>
+  <path d="M112 406h288" stroke="#ffe8bd" stroke-opacity="0.22" stroke-width="6" stroke-linecap="round"/>
+</svg>
