@@ -3,49 +3,41 @@ export function Logo({ size = 22 }: { size?: number }) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 32 32"
+      viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
     >
-      {/* Arched frame */}
-      <path
-        d="M9 25V13.5a7 7 0 0 1 14 0V25"
+      <rect
+        x="4"
+        y="4.5"
+        width="16"
+        height="14.5"
+        rx="1"
         stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
+        strokeWidth="1.65"
         strokeLinejoin="round"
       />
-      {/* Open left casement pane */}
       <path
-        d="M9 13.5L4.2 11v14.2L9 25"
+        d="M4 4.5l4.8 2v10.5L4 19V4.5Z"
+        fill="currentColor"
+        fillOpacity="0.28"
         stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
+        strokeWidth="1.4"
         strokeLinejoin="round"
       />
-      {/* Open right casement pane */}
       <path
-        d="M23 13.5L27.8 11v14.2L23 25"
+        d="M20 4.5l-4.8 2v10.5L20 19V4.5Z"
+        fill="currentColor"
+        fillOpacity="0.28"
         stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
+        strokeWidth="1.4"
         strokeLinejoin="round"
       />
-      {/* Sill */}
       <path
-        d="M3.5 25.5h25"
+        d="M2.6 19h18.8"
         stroke="currentColor"
-        strokeWidth="1.9"
+        strokeWidth="1.65"
         strokeLinecap="round"
-      />
-      {/* Quiet sun & water horizon */}
-      <circle cx="16" cy="14.2" r="2.2" fill="currentColor" opacity="0.9" />
-      <path
-        d="M11.6 20.2c1.4-.9 3-.9 4.4 0s3 .9 4.4 0"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        opacity="0.78"
       />
     </svg>
   );
