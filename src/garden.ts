@@ -52,7 +52,7 @@ export function buildGarden(
   let stroke: Stroke | undefined;
   let rakePoint: Point | undefined;
   let rakeAngle = 0;
-  let rakeAnchor: Point | undefined;
+  let rakeTrail: Point[] = [];
   let showRake = false;
   let isRaking = false;
   const relative = ({ x, y }: Point) => ({ x: x / w, y: y / h });
@@ -448,7 +448,7 @@ export function buildGarden(
       }, 475);
     } else {
       rakePoint = origin;
-      rakeAnchor = undefined;
+      rakeTrail = [];
       showRake = true;
       isRaking = false;
       foreground.style.cursor = "none";
@@ -483,8 +483,8 @@ export function buildGarden(
       (stroke?.tool === "rake" || (!stroke && host.dataset.tool === "rake"));
     const minDist = isRakeGesture
       ? stroke
-        ? Math.max(5, pitch * 0.38)
-        : Math.max(6, pitch * 0.48)
+        ? Math.max(4, pitch * 0.28)
+        : Math.max(5, pitch * 0.42)
       : stroke || (moving >= 0 && samples.length > 1)
         ? 0.5
         : pitch * 0.24;
@@ -499,14 +499,10 @@ export function buildGarden(
       draw();
     } else {
       const dir = Math.atan2(p.y - prev.y, p.x - prev.x);
-      const trail = pitch * 2.1;
       if (!stroke) {
         rakeAngle = dir;
         rakePoint = prev;
-        rakeAnchor = {
-          x: prev.x - Math.cos(dir) * trail,
-          y: prev.y - Math.sin(dir) * trail,
-        };
+        rakeTrail = [{ x: prev.x, y: prev.y }];
         bed.start();
         const teeth = Number(host.dataset.teeth) || 5;
         const tool = host.dataset.tool === "stylus" ? "stylus" : "rake";
@@ -521,30 +517,37 @@ export function buildGarden(
       if (stroke.tool === "rake") {
         const prevAngle = rakeAngle;
         const prevPoint = rakePoint ?? prev;
-        // Gently filter lateral hand tremor while staying responsive.
         const smoothed = {
-          x: prevPoint.x + (p.x - prevPoint.x) * 0.58,
-          y: prevPoint.y + (p.y - prevPoint.y) * 0.58,
+          x: prevPoint.x + (p.x - prevPoint.x) * 0.72,
+          y: prevPoint.y + (p.y - prevPoint.y) * 0.72,
         };
         const sDist = Math.hypot(
           smoothed.x - prevPoint.x,
           smoothed.y - prevPoint.y,
         );
-        const anchor = (rakeAnchor ??= {
-          x: prevPoint.x - Math.cos(rakeAngle) * trail,
-          y: prevPoint.y - Math.sin(rakeAngle) * trail,
-        });
+        rakeTrail.push(smoothed);
+        if (rakeTrail.length > 24) rakeTrail.shift();
+        // Measure tangent over a rolling ~0.85 * pitch chord along the real path:
+        // immune to 1px mouse stair-steps, yet turns promptly on curves & corners.
+        const chord = pitch * 0.85;
+        let back = rakeTrail[0];
+        let walked = 0;
+        for (let i = rakeTrail.length - 1; i > 0; i--) {
+          const a = rakeTrail[i],
+            b = rakeTrail[i - 1];
+          walked += Math.hypot(a.x - b.x, a.y - b.y);
+          back = b;
+          if (walked >= chord) break;
+        }
         const targetDir = Math.atan2(
-          smoothed.y - anchor.y,
-          smoothed.x - anchor.x,
+          smoothed.y - back.y,
+          smoothed.x - back.x,
         );
-        // Pull-string inertia eliminates quantized stair-step rotation jitter.
-        const blend = 1 - Math.exp(-sDist / (pitch * 2.2));
+        let diff = ((targetDir - rakeAngle + Math.PI) % (2 * Math.PI)) - Math.PI;
+        if (diff < -Math.PI) diff += 2 * Math.PI;
+        const responsiveness = Math.abs(diff) > 1.0 ? 0.32 : 0.55;
+        const blend = 1 - Math.exp(-sDist / (pitch * responsiveness));
         rakeAngle = stepAngle(rakeAngle, targetDir, blend);
-        rakeAnchor = {
-          x: smoothed.x - Math.cos(rakeAngle) * trail,
-          y: smoothed.y - Math.sin(rakeAngle) * trail,
-        };
         rakePoint = smoothed;
         showRake = true;
         isRaking = true;
@@ -590,7 +593,7 @@ export function buildGarden(
       stroke = undefined;
     }
     isRaking = false;
-    rakeAnchor = undefined;
+    rakeTrail = [];
     if (e?.pointerType === "touch") showRake = false;
     const id = pointer;
     pointer = undefined;
