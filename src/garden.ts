@@ -4,7 +4,7 @@ import { enableGardenAudio, sandSound, stoneSound } from "./audio";
 
 type Stroke =
   | {
-      tool: "rake" | "smooth";
+      tool: "rake" | "stylus" | "smooth";
       path: Point[];
       width?: number;
       teeth?: number;
@@ -52,6 +52,7 @@ export function buildGarden(
   let stroke: Stroke | undefined;
   let rakePoint: Point | undefined;
   let rakeAngle = 0;
+  let rakeAnchor: Point | undefined;
   let showRake = false;
   let isRaking = false;
   const relative = ({ x, y }: Point) => ({ x: x / w, y: y / h });
@@ -91,7 +92,7 @@ export function buildGarden(
   }
   function drawRake() {
     if (!showRake || !rakePoint || moving >= 0) return;
-    if (host.dataset.smooth === "true") return;
+    if (host.dataset.tool !== "rake") return;
     const teeth = Number(host.dataset.teeth) || 5;
     const barHalf = ((teeth - 1) / 2 + 0.52) * pitch;
     const barThick = pitch * 0.62;
@@ -234,7 +235,7 @@ export function buildGarden(
           bed.start();
           bed.rings(absolute(s.center), s.bloom, 1, false);
         }
-        if (s.tool === "rake" || s.tool === "smooth") {
+        if (s.tool === "rake" || s.tool === "stylus" || s.tool === "smooth") {
           bed.start();
           let prev = absolute(s.path[0]);
           for (let j = s.tool === "smooth" ? 0 : 1; j < s.path.length; j++) {
@@ -434,13 +435,20 @@ export function buildGarden(
       showRake = false;
       foreground.style.cursor = "grabbing";
       draw();
-    } else if (host.dataset.smooth === "true") {
+    } else if (host.dataset.tool === "smooth") {
       showRake = false;
       bed.start();
       stroke = { tool: "smooth", path: [relative(origin)] };
       bed.sweep(origin, origin, { tool: "smooth" });
+    } else if (host.dataset.tool === "stylus") {
+      showRake = false;
+      hold = window.setTimeout(() => {
+        finish();
+        ripple(origin, true);
+      }, 475);
     } else {
       rakePoint = origin;
+      rakeAnchor = undefined;
       showRake = true;
       isRaking = false;
       foreground.style.cursor = "none";
@@ -455,7 +463,7 @@ export function buildGarden(
     const p = locate(e);
     if (pointer === undefined) {
       const overStone = hit(p) >= 0;
-      const inRakeMode = host.dataset.smooth !== "true";
+      const inRakeMode = host.dataset.tool === "rake";
       if (!overStone && inRakeMode && e.pointerType !== "touch") {
         rakePoint = p;
         showRake = true;
@@ -470,11 +478,17 @@ export function buildGarden(
     }
     if (e.pointerId !== pointer) return;
     const dist = Math.hypot(p.x - prev.x, p.y - prev.y);
-    if (
-      dist <
-      (stroke || (moving >= 0 && samples.length > 1) ? 0.5 : pitch * 0.24)
-    )
-      return;
+    const isRakeGesture =
+      moving < 0 &&
+      (stroke?.tool === "rake" || (!stroke && host.dataset.tool === "rake"));
+    const minDist = isRakeGesture
+      ? stroke
+        ? Math.max(5, pitch * 0.38)
+        : Math.max(6, pitch * 0.48)
+      : stroke || (moving >= 0 && samples.length > 1)
+        ? 0.5
+        : pitch * 0.24;
+    if (dist < minDist) return;
     clearTimeout(hold);
     if (moving >= 0) {
       dragStone({ x: p.x - offset.x, y: p.y - offset.y });
@@ -485,38 +499,68 @@ export function buildGarden(
       draw();
     } else {
       const dir = Math.atan2(p.y - prev.y, p.x - prev.x);
+      const trail = pitch * 2.1;
       if (!stroke) {
         rakeAngle = dir;
+        rakePoint = prev;
+        rakeAnchor = {
+          x: prev.x - Math.cos(dir) * trail,
+          y: prev.y - Math.sin(dir) * trail,
+        };
         bed.start();
         const teeth = Number(host.dataset.teeth) || 5;
+        const tool = host.dataset.tool === "stylus" ? "stylus" : "rake";
         stroke = {
-          tool: "rake",
+          tool,
           path: [relative(origin)],
           width: teeth / 2 + 0.15,
           teeth,
-          angles: [dir],
+          angles: tool === "rake" ? [dir] : undefined,
         };
       }
       if (stroke.tool === "rake") {
         const prevAngle = rakeAngle;
-        const turn = Math.min(1, dist / (pitch * 1.1));
-        rakeAngle = stepAngle(rakeAngle, dir, 0.35 + turn * 0.45);
-        rakePoint = p;
+        const prevPoint = rakePoint ?? prev;
+        // Gently filter lateral hand tremor while staying responsive.
+        const smoothed = {
+          x: prevPoint.x + (p.x - prevPoint.x) * 0.58,
+          y: prevPoint.y + (p.y - prevPoint.y) * 0.58,
+        };
+        const sDist = Math.hypot(
+          smoothed.x - prevPoint.x,
+          smoothed.y - prevPoint.y,
+        );
+        const anchor = (rakeAnchor ??= {
+          x: prevPoint.x - Math.cos(rakeAngle) * trail,
+          y: prevPoint.y - Math.sin(rakeAngle) * trail,
+        });
+        const targetDir = Math.atan2(
+          smoothed.y - anchor.y,
+          smoothed.x - anchor.x,
+        );
+        // Pull-string inertia eliminates quantized stair-step rotation jitter.
+        const blend = 1 - Math.exp(-sDist / (pitch * 2.2));
+        rakeAngle = stepAngle(rakeAngle, targetDir, blend);
+        rakeAnchor = {
+          x: smoothed.x - Math.cos(rakeAngle) * trail,
+          y: smoothed.y - Math.sin(rakeAngle) * trail,
+        };
+        rakePoint = smoothed;
         showRake = true;
         isRaking = true;
-        bed.sweep(prev, p, {
+        bed.sweep(prevPoint, smoothed, {
           tool: "rake",
           width: stroke.width,
           teeth: stroke.teeth,
           angleA: prevAngle,
           angleB: rakeAngle,
         });
-        stroke.path.push(relative(p));
+        stroke.path.push(relative(smoothed));
         stroke.angles?.push(rakeAngle);
-        sandSound(Math.min(1, dist / pitch));
+        sandSound(Math.min(1, sDist / pitch));
         draw();
-      } else if (stroke.tool === "smooth") {
-        bed.sweep(prev, p, { tool: "smooth", width: stroke.width });
+      } else if (stroke.tool === "stylus" || stroke.tool === "smooth") {
+        bed.sweep(prev, p, { tool: stroke.tool, width: stroke.width });
         stroke.path.push(relative(p));
         sandSound(Math.min(1, dist / pitch));
       }
@@ -546,6 +590,7 @@ export function buildGarden(
       stroke = undefined;
     }
     isRaking = false;
+    rakeAnchor = undefined;
     if (e?.pointerType === "touch") showRake = false;
     const id = pointer;
     pointer = undefined;

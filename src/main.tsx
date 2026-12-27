@@ -7,6 +7,7 @@ import {
   Fish,
   Leaf,
   Eraser,
+  PenTool,
   Wind,
   Undo2,
   HandPlatter,
@@ -97,6 +98,7 @@ const pondObjects = [
 ] as const;
 const gardenObjects = [
   { key: "rake", label: "Rake sand", icon: Waves },
+  { key: "stylus", label: "Stylus mode", icon: PenTool },
   { key: "smooth", label: "Smooth sand", icon: Eraser },
   { key: "clear", label: "Clear sand", icon: Wind },
   { key: "timer", label: "Focus timer", icon: Timer },
@@ -117,6 +119,7 @@ const periods = [
 ];
 const names = {
   rake: "Rake",
+  stylus: "Stylus",
   smooth: "Smooth",
   clear: "Clear",
   feed: "Feed",
@@ -172,7 +175,9 @@ function App() {
   const gardenHost = useRef<HTMLElement>(null);
   const session = useRef<GardenSession>({ strokes: [] });
   const gardenApi = useRef<ReturnType<typeof buildGarden> | null>(null);
-  const [smooth, setSmooth] = useState(false);
+  const [gardenTool, setGardenTool] = useState<"rake" | "stylus" | "smooth">(
+    "rake",
+  );
   const [teeth, setTeeth] = useState(5);
   const [canUndo, setCanUndo] = useState(false);
   useEffect(() => {
@@ -244,8 +249,9 @@ function App() {
           ? Sunset
           : Sun;
   const state = {
-    rake: !smooth,
-    smooth,
+    rake: gardenTool === "rake",
+    stylus: gardenTool === "stylus",
+    smooth: gardenTool === "smooth",
     clear: false,
     feed: false,
     rain,
@@ -302,9 +308,10 @@ function App() {
   }, [left, timer.end]);
   const toggle = (key: Key) => {
     setNotice("");
-    if (key === "rake" || key === "smooth") {
-      if (key === "rake" && !smooth) setTeeth((n) => (n === 7 ? 3 : n + 2));
-      setSmooth(key === "smooth");
+    if (key === "rake" || key === "stylus" || key === "smooth") {
+      if (key === "rake" && gardenTool === "rake")
+        setTeeth((n) => (n === 7 ? 3 : n + 2));
+      setGardenTool(key);
       return;
     }
     if (key === "clear") {
@@ -463,7 +470,7 @@ function App() {
           inert={!garden || undefined}
           aria-label="Interactive sand garden"
           ref={gardenHost}
-          data-smooth={smooth}
+          data-tool={gardenTool}
           data-teeth={teeth}
         />
       )}
@@ -549,8 +556,13 @@ function App() {
         {hints && (
           <div className="guide">
             {garden ? (
-              smooth ? (
+              gardenTool === "smooth" ? (
                 "Drag to smooth the sand · Flick stones to throw"
+              ) : gardenTool === "stylus" ? (
+                <>
+                  <span>Drag for soft rounded grooves · Flick stones to throw</span>
+                  <span>Tap for rings · Hold to bloom</span>
+                </>
               ) : (
                 <>
                   <span>Tap Rake to change width · Flick stones to throw</span>

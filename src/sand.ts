@@ -2,7 +2,7 @@ import { seeded } from "./pondArt";
 
 export type Point = { x: number; y: number };
 type Brush = {
-  tool: "rake" | "smooth" | "rings" | "bloom" | "impact";
+  tool: "rake" | "stylus" | "smooth" | "rings" | "bloom" | "impact";
   width?: number;
   teeth?: number;
   angleA?: number;
@@ -123,7 +123,7 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number) {
     }
     const bloom = tool === "bloom";
     const ring = tool === "rings" || bloom || tool === "impact";
-    const size = width ?? 3.9;
+    const size = width ?? (tool === "smooth" ? 3.9 : 2.65);
     const radius =
       pitch * size * (bloom ? 1.19 : 1) + (profile ? Math.max(...profile) : 0);
     const dx = b.x - a.x,
