@@ -545,6 +545,41 @@ function App() {
               </button>
             </span>
           </div>
+          <label>
+            Shoal
+            <select
+              aria-label="Small fish schools"
+              value={schools}
+              onChange={(e) => setSchools(Number(e.target.value))}
+            >
+              <option value={0}>Off</option>
+              <option value={1}>1 school</option>
+              <option value={2}>2 schools</option>
+              <option value={3}>3 schools</option>
+            </select>
+          </label>
+          <label>
+            Lighting
+            <select
+              aria-label="Pond lighting"
+              value={lighting}
+              onChange={(e) => setLighting(Number(e.target.value))}
+            >
+              {periods.map((label, i) => (
+                <option value={i} key={label}>
+                  {i === 0 ? "Auto (local time)" : label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Show hints
+            <input
+              type="checkbox"
+              checked={hints}
+              onChange={(e) => setHints(e.target.checked)}
+            />
+          </label>
           <button className="hide-ui" onClick={() => setQuiet(true)}>
             <EyeOff size={16} />
             Hide UI <kbd>H</kbd>
@@ -670,37 +705,11 @@ function App() {
             <div className="quick-tools glass" aria-label="Pond options">
               <button
                 className="quick-setting"
-                title="Cycle small fish schools"
-                aria-label={`Small fish schools: ${schools}`}
-                aria-pressed={schools > 0}
-                onClick={() => setSchools((schools + 1) % 4)}
-              >
-                <Fish /> <span>Shoal {schools || "off"}</span>
-              </button>
-              <button
-                className="quick-setting"
                 title="Change pond scene"
                 aria-label="Change pond scene"
                 onClick={() => setBanks((banks + 1) % 4)}
               >
                 <Trees /> <span>{["Spring", "Lotus", "Willow", "Sky"][banks]}</span>
-              </button>
-              <button
-                className="quick-setting"
-                title="Change pond lighting"
-                aria-label={`Lighting: ${period}`}
-                onClick={() => setLighting((lighting + 1) % periods.length)}
-              >
-                <MoodIcon /> <span>{lighting ? periods[lighting].split(" ")[0] : "Auto"}</span>
-              </button>
-              <button
-                className="quick-setting"
-                title={hints ? "Hide hints" : "Show hints"}
-                aria-label={hints ? "Hide hints" : "Show hints"}
-                aria-pressed={hints}
-                onClick={() => setHints(!hints)}
-              >
-                {hints ? <Eye /> : <EyeOff />} <span>Hints</span>
               </button>
             </div>
           )}
