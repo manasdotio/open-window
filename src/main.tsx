@@ -195,11 +195,15 @@ function App() {
       sand,
     );
     gardenApi.current = api;
+    dismissSplash();
     return () => {
       api.dispose();
       gardenApi.current = null;
     };
   }, [gardenVisited, sand]);
+  useEffect(() => {
+    if (garden) gardenApi.current?.resize();
+  }, [garden]);
   const [paused, setPaused] = useState(false);
   const [lighting, setLighting] = usePreference("lighting", 0, 4);
   const [notice, setNotice] = useState("");
@@ -393,6 +397,7 @@ function App() {
       {visited.includes("pond") && (
         <SceneLayer
           kind="pond"
+          onReady={dismissSplash}
           active={pond}
           onUnavailable={() => {}}
           climate={climate}
@@ -411,6 +416,7 @@ function App() {
       {visited.includes("cabin") && (
         <SceneLayer
           kind="cabin"
+          onReady={dismissSplash}
           active={scene === "cabin"}
           onUnavailable={() => {
             changeScene("pond");
@@ -448,6 +454,7 @@ function App() {
       {visited.includes("river") && (
         <SceneLayer
           kind="river"
+          onReady={dismissSplash}
           active={river}
           onUnavailable={() => {
             changeScene("pond");
@@ -822,14 +829,14 @@ function App() {
               ) : gardenTool === "stylus" ? (
                 <>
                   <span>
-                    Drag for soft rounded grooves · Flick stones to throw
+                    Drag to draw a single line · Flick stones to throw
                   </span>
                   <span>Tap for rings · Hold to bloom</span>
                 </>
               ) : (
                 <>
-                  <span>Tap Rake to change width · Flick stones to throw</span>
-                  <span>Tap for rings · Hold to bloom</span>
+                  <span>Drag to rake · Tap Rake to change width</span>
+                  <span>Flick stones to throw</span>
                 </>
               )
             ) : pond ? (
@@ -1080,19 +1087,13 @@ function App() {
 function dismissSplash() {
   const splash = document.getElementById("ow-splash");
   if (!splash || splash.classList.contains("ow-leaving")) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    splash.remove();
+    return;
+  }
   splash.classList.add("ow-leaving");
   const remove = () => splash.remove();
   splash.addEventListener("transitionend", remove, { once: true });
-  window.setTimeout(remove, 850);
+  window.setTimeout(remove, 450);
 }
 createRoot(document.getElementById("root")!).render(<App />);
-const bootAt = performance.now();
-const minDisplay = matchMedia("(prefers-reduced-motion: reduce)").matches
-  ? 0
-  : 680;
-requestAnimationFrame(() => {
-  requestAnimationFrame(() => {
-    const wait = Math.max(0, minDisplay - (performance.now() - bootAt));
-    window.setTimeout(dismissSplash, wait);
-  });
-});

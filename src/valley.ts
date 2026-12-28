@@ -596,6 +596,18 @@ export function createValley(scene: T.Scene) {
   const lampMaterial = new T.MeshBasicMaterial();
   const foliage: T.MeshBasicMaterial[] = [];
   const land: T.InstancedMesh[] = [];
+  function instances(
+    geometry: T.BufferGeometry,
+    material: T.Material,
+    batch: Batch[],
+  ) {
+    const mesh = new T.InstancedMesh(geometry, material, batch.length);
+    batch.forEach(({ transform, color }, i) => {
+      mesh.setMatrixAt(i, transform);
+      mesh.setColorAt(i, color);
+    });
+    return mesh;
+  }
   for (const [geometry, batch] of batches) {
     let material: T.Material = toon;
     if (geometry === lamp) material = lampMaterial;
@@ -622,11 +634,7 @@ export function createValley(scene: T.Scene) {
       foliage.push(crown);
       material = crown;
     }
-    const mesh = new T.InstancedMesh(geometry, material, batch.length);
-    batch.forEach(({ transform, color }, i) => {
-      mesh.setMatrixAt(i, transform);
-      mesh.setColorAt(i, color);
-    });
+    const mesh = instances(geometry, material, batch);
     if (geometry === leaf || geometry === blossom || geometry === stone)
       land.push(mesh);
     scene.add(mesh);
@@ -636,6 +644,8 @@ export function createValley(scene: T.Scene) {
   const train = new T.Group();
   scene.add(train);
   const windowMaterial = new T.MeshBasicMaterial({ color: "#ffe0a1" });
+  const carriage: Batch[] = [],
+    windows: Batch[] = [];
   function carriagePart(
     x: number,
     y: number,
@@ -643,26 +653,31 @@ export function createValley(scene: T.Scene) {
     w: number,
     h: number,
     d: number,
-    paint: string | T.Material,
+    paint: string | typeof windowMaterial,
+    roll = 0,
   ) {
-    const part = new T.Mesh(
-      new T.BoxGeometry(w, h, d),
-      typeof paint === "string"
-        ? new T.MeshBasicMaterial({ color: paint })
-        : paint,
-    );
-    part.position.set(x, y, z);
-    train.add(part);
+    dummy.position.set(x, y, z);
+    dummy.scale.set(w, h, d);
+    dummy.rotation.set(0, 0, roll);
+    dummy.updateMatrix();
+    const batch = typeof paint === "string" ? carriage : windows;
+    batch.push({
+      transform: dummy.matrix.clone(),
+      color: new T.Color(typeof paint === "string" ? paint : "white"),
+    });
   }
   for (const x of [-1.85, 1.85]) {
     for (let i = 0; i < 2; i++) {
-      const strut = new T.Mesh(
-        new T.BoxGeometry(0.045, 0.5, 0.045),
-        new T.MeshBasicMaterial({ color: ink }),
+      carriagePart(
+        x - 0.18,
+        1.31 + i * 0.32,
+        0,
+        0.045,
+        0.5,
+        0.045,
+        ink,
+        i === 0 ? 0.86 : -0.86,
       );
-      strut.rotation.z = i === 0 ? 0.86 : -0.86;
-      strut.position.set(x - 0.18, 1.31 + i * 0.32, 0);
-      train.add(strut);
     }
     carriagePart(x, 1.64, 0, 0.33, 0.045, 0.36, ink);
   }
@@ -703,6 +718,11 @@ export function createValley(scene: T.Scene) {
       train.add(passenger);
     }
   }
+  // Keep the lit windows independent of the carriage paint.
+  train.add(
+    instances(beam, new T.MeshBasicMaterial(), carriage),
+    instances(beam, windowMaterial, windows),
+  );
   const bridgeHit = new T.Mesh(
     new T.BoxGeometry(12, 1.72, 1.6),
     new T.MeshBasicMaterial({ visible: false }),

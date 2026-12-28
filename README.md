@@ -17,7 +17,7 @@ Tap or drag the water in Koi Pond and River to send ripples through the reflecti
 - **Koi Pond** — Watch koi and small fish schools drift beneath moving caustics. Click a koi to meet it and select it under Settings → Name your koi. Watch for a fish nibbling a drifting leaf or resting in shade. Drag slowly to lead it, and Alt-click (or hold on touch) to feed. Adjust the koi population, cycle shoals, switch between *Spring*, *Lotus*, *Willow*, and *Sky* banks, override lighting, toggle rain and water audio, or press `H` to hide the UI.
 - **Cabin** — An interactive 3D study. Drag to look around and scroll or pinch to zoom. Toggle window rain, the desk lamp, and a vinyl record player. Watch the cat wake up and stretch.
 - **River** — A 3D valley bridge scene with drifting petals, swallows, fireflies, morning mist, passing trains and floating night lanterns.
-- **Garden** — An interactive Zen sand garden. Drag to rake sand (tap Rake to cycle widths `×3` / `×5` / `×7`), switch to smoothing, tap for rings or hold to bloom, and flick stones to throw them with synthesized sand and impact audio. Choose a sand texture in the bottom left menu and watch the moving bamboo shadows.
+- **Garden** — Drag to rake the sand or tap to leave small tooth marks. Tap Rake to cycle widths `×3` / `×5` / `×7`. Choose Stylus to tap for rings or hold for a bloom. Use Smooth to level the sand. Flick a stone to throw it, or pause before releasing to place it gently. Choose a sand texture in the bottom left menu.
 ## Features
 
 - **Focus timer** — Set a session from 1 to 120 minutes in Settings → Focus → Timer settings. It defaults to 25 minutes with automatic breaks off. The browser tab shows the countdown. An optional chime plays independently of ambient sound.

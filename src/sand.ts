@@ -8,6 +8,7 @@ type Brush = {
   angleA?: number;
   angleB?: number;
   profile?: Float32Array;
+  direction?: Point;
   render?: boolean;
 };
 
@@ -59,7 +60,16 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number, texture = 0) {
   function sweep(
     a: Point,
     b: Point,
-    { tool, width, teeth, angleA, angleB, profile, render = true }: Brush,
+    {
+      tool,
+      width,
+      teeth,
+      angleA,
+      angleB,
+      profile,
+      direction,
+      render = true,
+    }: Brush,
   ) {
     if (tool === "rake") {
       const dx = b.x - a.x,
@@ -72,10 +82,7 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number, texture = 0) {
         tyA = Math.sin(startAngle);
       const txB = Math.cos(endAngle),
         tyB = Math.sin(endAngle);
-      const count = Math.max(
-        3,
-        teeth ?? Math.round(((width ?? 2.65) - 0.15) * 2),
-      );
+      const count = Math.max(3, teeth ?? 5);
       const outer = (count - 1) / 2;
       const edge = outer + 0.5;
       const headRadius = pitch * (edge + 0.35);
@@ -83,6 +90,32 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number, texture = 0) {
       const x1 = Math.min(w, Math.ceil(Math.max(a.x, b.x) + headRadius + 2));
       const y0 = Math.max(0, Math.floor(Math.min(a.y, b.y) - headRadius - 2));
       const y1 = Math.min(h, Math.ceil(Math.max(a.y, b.y) + headRadius + 2));
+      // Pressing in place embeds just the tips of the teeth.
+      if (!len2) {
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0, i = y * w + x; x < x1; x++, i++) {
+            const along = ((x - a.x) * txA + (y - a.y) * tyA) / pitch;
+            const across = ((y - a.y) * txA - (x - a.x) * tyA) / pitch;
+            const tine = Math.round(across);
+            if (Math.abs(tine) > outer) continue;
+            const d = Math.hypot(along / 0.29, (across - tine) / 0.235);
+            if (d >= 1.45) continue;
+            const recess = Math.max(0, 1 - d * d);
+            const rim = Math.max(0, 1 - Math.abs(d - 1) / 0.45);
+            height[i] = Math.max(
+              -115,
+              Math.min(
+                115,
+                Math.round(
+                  original[i] * (1 - 0.72 * recess) - 61 * recess + 15 * rim,
+                ),
+              ),
+            );
+          }
+        }
+        if (render) light(x0, y0, x1, y1);
+        return;
+      }
       const cap = pitch * 0.08;
       for (let y = y0; y < y1; y++) {
         for (let x = x0, i = y * w + x; x < x1; x++, i++) {
@@ -126,8 +159,10 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number, texture = 0) {
       return;
     }
     const bloom = tool === "bloom";
+    const strength = direction ? Math.hypot(direction.x, direction.y) : 0;
     const ring = tool === "rings" || bloom || tool === "impact";
-    const size = width ?? (tool === "smooth" ? 3.9 : 2.65);
+    const size =
+      tool === "stylus" ? 0.48 : (width ?? (tool === "smooth" ? 3.9 : 2.65));
     const radius =
       pitch * size * (bloom ? 1.19 : 1) + (profile ? Math.max(...profile) : 0);
     const dx = b.x - a.x,
@@ -145,6 +180,12 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number, texture = 0) {
         const d2 = (u - dx * t) ** 2 + (v - dy * t) ** 2;
         if (d2 >= radius * radius || (!ring && d2 >= distance[i])) continue;
         distance[i] = d2;
+        if (tool === "stylus") {
+          // A single rounded tip, with the same profile at bends and end caps.
+          const depth = (1 - d2 / (radius * radius)) ** 2;
+          height[i] = Math.round(original[i] * (1 - depth) - 95 * depth);
+          continue;
+        }
         const d = Math.sqrt(d2);
         let phase = d / pitch;
         if (profile) {
@@ -158,16 +199,25 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number, texture = 0) {
           const petals = Math.cos(8 * Math.atan2(v, u) - phase * 0.38);
           phase /= 1 + 0.185 * petals * Math.min(1, phase * 0.38);
         }
-        const fade = Math.max(0, Math.min(1, (size - phase) / 0.65));
+        let fade = Math.max(0, Math.min(1, (size - phase) / 0.65));
         let groove =
           tool === "smooth" ? 0 : -95 * Math.cos(phase * 2 * Math.PI);
-        if (tool === "impact") {
-          // A compressed hollow, raised lip and progressively softer ridges.
-          const edge = phase + grain[i] * 0.002;
-          groove =
-            edge < 0
-              ? -115 + 22 * Math.exp(edge * 3)
-              : 112 * Math.cos((edge - 0.54) * 5.25) * Math.exp(-0.24 * edge);
+        if (direction) {
+          // A stone compacts sand behind it and pushes a single low bank ahead.
+          const forward = (u * direction.x + v * direction.y) / (d || 1);
+          const edge = phase + grain[i] * 0.004;
+          const lip = 0.28 + 0.22 * strength + 0.16 * forward;
+          const spread = 0.31 + strength * 0.28 + forward * 0.14;
+          const ridge = Math.exp(-(((edge - lip) / spread) ** 2));
+          const hollow = Math.max(0, Math.min(1, (lip - edge) / (lip + 0.12)));
+          groove = (38 + 36 * strength + 26 * forward) * ridge - 85 * hollow;
+          fade = Math.max(
+            0,
+            Math.min(
+              1,
+              (0.87 + strength * 0.96 - forward * 0.24 - edge) / 0.64,
+            ),
+          );
         }
         height[i] = Math.round(groove * fade + original[i] * (1 - fade));
       }
@@ -189,14 +239,14 @@ export function sandBed(canvas: HTMLCanvasElement, pitch: number, texture = 0) {
   }
   function impact(
     stone: Point & { profile: Float32Array },
-    force: number,
-    progress = 1,
+    direction: Point,
     render = true,
   ) {
     sweep(stone, stone, {
       tool: "impact",
       profile: stone.profile,
-      width: 0.65 + (2.5 + force * 3.8) * progress,
+      direction,
+      width: 2.25,
       render,
     });
   }

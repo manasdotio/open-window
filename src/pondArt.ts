@@ -181,7 +181,8 @@ export function paintBed(w: number, h: number, scale: number, banks: number) {
     );
     for (let i = 0; i < pixels.data.length; i += 4) {
       const v = rand() * 255;
-      pixels.data.set([v, v, v, 255], i);
+      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = v;
+      pixels.data[i + 3] = 255;
     }
     noise.putImageData(pixels, 0, 0);
     c.globalCompositeOperation = "soft-light";

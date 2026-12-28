@@ -1,4 +1,5 @@
 import { gardenEdges, stoneArt } from "./gardenArt";
+import { seeded } from "./pondArt";
 import { sandBed, type Point } from "./sand";
 import {
   enableGardenAudio,
@@ -11,12 +12,11 @@ type Stroke =
   | {
       tool: "rake" | "stylus" | "smooth";
       path: Point[];
-      width?: number;
       teeth?: number;
       angles?: number[];
     }
   | { tool: "rings"; center: Point; bloom: boolean }
-  | { tool: "move"; index: number; center: Point; force: number }
+  | { tool: "move"; index: number; center: Point; direction: Point }
   | { tool: "clear" };
 
 function stepAngle(current: number, target: number, amount: number) {
@@ -52,6 +52,7 @@ export function buildGarden(
   let frame = 0,
     hold = 0;
   let pointer: number | undefined;
+  let lastMove = 0;
   let origin: Point, prev: Point, offset: Point;
   let moving = -1;
   const samples: (Point & { time: number })[] = [];
@@ -107,6 +108,7 @@ export function buildGarden(
     c.save();
     c.translate(rakePoint.x, rakePoint.y);
     c.rotate(rakeAngle);
+    c.translate(pitch * 0.42, 0);
     c.globalAlpha = isRaking ? 1 : 0.88;
 
     // Soft cast shadow on the sand (deeper when lifted while hovering)
@@ -225,8 +227,9 @@ export function buildGarden(
   }
   function draw(
     flying = moving,
-    lift = 0.065,
+    lift = pitch * 0.54,
     position: Point = stones[flying],
+    tilt = 0,
   ) {
     c.clearRect(0, 0, w, h);
     stones.forEach(({ image, x, y }, i) => {
@@ -234,14 +237,23 @@ export function buildGarden(
         c.drawImage(image, x - image.width / 2, y - image.height / 2);
     });
     if (flying >= 0) {
-      const { image, r } = stones[flying];
+      const { body, shadow, r } = stones[flying];
       const { x, y } = position;
-      const size = image.width * (1 + lift);
-      c.fillStyle = "#51301847";
-      c.beginPath();
-      c.ellipse(x, y + r * lift, r * 0.94, r * 0.78, 0, 0, Math.PI * 2);
-      c.fill();
-      c.drawImage(image, x - size / 2, y - size / 2 - lift * r * 2, size, size);
+      const z = reduce.matches ? 0 : lift;
+      const size = body.width * (1 + (0.025 * z) / pitch);
+      // Light comes from the upper left. Keep the shadow on the sand.
+      c.save();
+      c.translate(x + r * 0.12 + z * 0.51, y + r * 0.16 + z * 0.66);
+      c.rotate(tilt);
+      c.globalAlpha = 0.48 / (1 + z / (r + pitch));
+      const spread = body.width + z * 0.42;
+      c.drawImage(shadow, -spread / 2, -spread / 2, spread, spread);
+      c.restore();
+      c.save();
+      c.translate(x, y - z * 0.53);
+      c.rotate(tilt);
+      c.drawImage(body, -size / 2, -size / 2, size, size);
+      c.restore();
     }
     c.drawImage(edges, 0, 0);
     drawRake();
@@ -257,7 +269,7 @@ export function buildGarden(
         place(s.index, absolute(s.center));
         if (i > lastClear) {
           bed.start();
-          bed.impact(stones[s.index], s.force, 1, false);
+          bed.impact(stones[s.index], s.direction, false);
         }
       } else if (i > lastClear) {
         if (s.tool === "rings") {
@@ -267,13 +279,17 @@ export function buildGarden(
         if (s.tool === "rake" || s.tool === "stylus" || s.tool === "smooth") {
           bed.start();
           let prev = absolute(s.path[0]);
-          for (let j = s.tool === "smooth" ? 0 : 1; j < s.path.length; j++) {
+          const press = s.tool === "rake" && s.path.length === 1;
+          for (
+            let j = s.tool === "smooth" || press ? 0 : 1;
+            j < s.path.length;
+            j++
+          ) {
             const p = absolute(s.path[j]);
             bed.sweep(prev, p, {
               tool: s.tool,
-              width: s.width,
               teeth: s.teeth,
-              angleA: s.angles?.[j - 1],
+              angleA: s.angles?.[Math.max(0, j - 1)],
               angleB: s.angles?.[j],
               render: false,
             });
@@ -287,6 +303,7 @@ export function buildGarden(
     onUndo(strokes.length > 0);
   }
   function resize() {
+    if (host.dataset.active !== "true") return;
     const ratio = Math.min(
       devicePixelRatio,
       2,
@@ -326,7 +343,7 @@ export function buildGarden(
     ];
     stones = centers.map((p, i) => {
       const r = [4.77, 3.86, 2.4, 1.15, 1.94, 0.88][i] * pitch;
-      return { ...p, r, ...stoneArt(r, i + 1) };
+      return { ...p, r, ...stoneArt(r, i + 1, true) };
     });
     edges = gardenEdges(w, h, pitch);
     restore();
@@ -338,94 +355,166 @@ export function buildGarden(
     const s = strokes[strokes.length - 1];
     if (s?.tool === "rings") bed.rings(absolute(s.center), s.bloom);
     if (s?.tool === "move") {
-      bed.impact(stones[s.index], s.force);
+      bed.impact(stones[s.index], s.direction);
       draw();
     }
-  }
-  function scatter(stone: Stone, force: number, t: number) {
-    // Each grain follows the same arc across frames, with a different range.
-    for (let i = 0; i < 48 + force * 76; i++) {
-      const angle = i * 2.39996;
-      const travel =
-        (1 - (1 - t) ** 2) * (1.7 + force * 4) * (0.35 + ((i * 37) % 73) / 73);
-      const d = stone.r + travel * pitch;
-      const x = stone.x + Math.cos(angle) * d,
-        y = stone.y + Math.sin(angle) * d;
-      const z = 4 * t * (1 - t) * pitch * (0.5 + force) * (1 + (i % 4) * 0.36);
-      const size = pitch * (0.065 + (i % 4) * 0.035);
-      c.globalAlpha = 1 - t * t;
-      c.fillStyle = "#54331766";
-      c.fillRect(x, y, size, size);
-      c.fillStyle = i % 3 ? "#fff1bc" : "#926336";
-      c.fillRect(x, y - z, size, size);
-    }
-    c.globalAlpha = 1;
   }
   function releaseStone(time: number) {
     const index = moving,
       stone = stones[index];
     const from = { x: stone.x, y: stone.y };
-    // Use only recent travel. Pausing before release puts the stone down
-    // precisely, even after a fast drag across the garden.
-    const first = samples.find((s) => time - s.time <= 95);
-    const dx = first ? stone.x - first.x : 0,
-      dy = first ? stone.y - first.y : 0;
+    // Estimate velocity at the last movement. Let it decay separately while
+    // held so sparse pointer events don't turn a quick flick into a drop.
+    const last = samples[samples.length - 1];
+    const first =
+      samples.find((s) => s !== last && last.time - s.time <= 90) ??
+      samples[samples.length - 2];
+    const dx = stone.x - first.x,
+      dy = stone.y - first.y;
     const length = Math.hypot(dx, dy);
-    const speed = first
-      ? length / (pitch * Math.max(30, time - first.time))
-      : 0;
-    const force = Math.min(1, Math.max(0, (speed - 0.031) * 12));
-    const range = Math.min(pitch * force * 11, Math.min(w, h) * 0.24);
-    // Sweep to the first obstacle before animating so an interrupted throw
-    // and its undo history always agree on the landing spot.
-    const steps = Math.ceil(range / (pitch * 0.4));
+    const speed =
+      (length * 1000) / (pitch * Math.max(24, last.time - first.time));
+    const radius = stone.r / pitch;
+    const weight = 1 / (0.86 + radius * 0.12);
+    const carry = Math.max(0, 1 - Math.max(0, time - last.time - 52) / 85);
+    const flick = carry * Math.min(1, Math.max(0, (speed - 17) / 85));
+    const ux = dx / (length || 1),
+      uy = dy / (length || 1);
+    const range = Math.min(
+      pitch * weight * flick * (4 + 10 * flick),
+      Math.min(w, h) * 0.28,
+    );
+    // Resolve the first obstruction before the flight so undo and resize can
+    // restore the same resting position even halfway through the throw.
+    const steps = Math.ceil(range / (pitch * 0.25));
     for (let i = 1; i <= steps; i++) {
       const distance = (range * i) / steps;
-      const next = {
-        x: from.x + (dx * distance) / length,
-        y: from.y + (dy * distance) / length,
-      };
-      dragStone(next);
-      if (Math.hypot(stone.x - next.x, stone.y - next.y) > 0.01) break;
+      const x = from.x + ux * distance,
+        y = from.y + uy * distance;
+      const margin = stone.r + 0.3 * pitch;
+      if (
+        x < margin ||
+        x > w - margin ||
+        y < top + margin ||
+        y > bottom - margin
+      )
+        break;
+      if (
+        stones.some(
+          (other) =>
+            other !== stone &&
+            Math.hypot(x - other.x, y - other.y) < 0.84 * (stone.r + other.r),
+        )
+      )
+        break;
+      stone.x = x;
+      stone.y = y;
     }
-    const target = { x: stone.x, y: stone.y };
-    strokes.push({ tool: "move", index, center: relative(target), force });
+    const distance = Math.hypot(stone.x - from.x, stone.y - from.y);
+    const force = flick * Math.sqrt(distance / (range || 1));
+    const direction = { x: ux * force, y: uy * force };
+    strokes.push({ tool: "move", index, center: relative(stone), direction });
     onUndo(true);
     moving = -1;
     bed.start();
+
+    // Integrate height under constant gravity, then dissipate the remaining
+    // horizontal speed in a short skid through the loose sand.
+    const gravity = 205 * pitch,
+      height = 0.54 * pitch;
+    const rise = 19 * force * weight * pitch;
+    const flight =
+      (rise + Math.sqrt(rise * rise + 2 * gravity * height)) / gravity;
+    const skid = Math.min(distance * 0.22, pitch * 1.35 * force * weight);
+    const slide = 0.055 + force * 0.085;
+    const turn = (ux - uy * 0.35) * force * weight * 0.24;
+    const random = seeded(511 + index * 17 + strokes.length);
+    const grains = Array.from(
+      { length: Math.round(5 + radius * 2 + force * 54) },
+      () => {
+        const angle = random() * Math.PI * 2;
+        const edge =
+          stone.profile[
+            Math.floor((angle * stone.profile.length) / (2 * Math.PI))
+          ];
+        const x = Math.cos(angle),
+          y = Math.sin(angle);
+        const speed = pitch * (1.6 + force * 8) * (0.35 + random());
+        return {
+          x: stone.x + x * edge,
+          y: stone.y + y * edge,
+          vx: speed * (x + 0.82 * direction.x),
+          vy: speed * (y + 0.82 * direction.y),
+          duration: 0.07 + random() * (0.06 + force * 0.19),
+          size: pitch * (0.043 + random() * 0.083),
+          color:
+            random() > 0.45
+              ? ["#fff0c9", "#fff8ee", "#b6b2a8"][texture]
+              : "#583f2d",
+        };
+      },
+    );
     const start = performance.now();
-    const flight = force > 0 ? 100 + force * 140 : 0;
     let landed = false;
-    const tick = (now: number) => {
-      const elapsed = reduce.matches ? Infinity : Math.max(0, now - start);
-      if (elapsed < flight) {
-        const u = elapsed / flight;
-        draw(index, 0.065 * (1 - u) + force * 0.65 * u * (1 - u), {
-          x: from.x + (target.x - from.x) * u,
-          y: from.y + (target.y - from.y) * u,
-        });
+    function tick(now: number) {
+      const t = reduce.matches ? Infinity : Math.max(0, (now - start) / 1000);
+      if (t < flight) {
+        const u = t / flight;
+        const travel = (distance - skid) * u;
+        draw(
+          index,
+          height + rise * t - (gravity * t * t) / 2,
+          { x: from.x + ux * travel, y: from.y + uy * travel },
+          turn * u,
+        );
       } else {
         if (!landed) {
-          stoneSound(force, stone.r / pitch);
           landed = true;
+          stoneSound(force, radius, stone.x / w);
+          bed.impact(stone, direction);
         }
-        const t = Math.min(1, (elapsed - flight) / (360 + force * 180));
-        bed.impact(stone, force, 1 - (1 - t) ** 3);
-        draw();
-        if (t === 1) {
+        const elapsed = t - flight;
+        const rest = Math.max(0, 1 - elapsed / slide);
+        if (rest > 0 && skid > 0) {
+          draw(
+            index,
+            0,
+            {
+              x: stone.x - ux * skid * rest * rest,
+              y: stone.y - uy * skid * rest * rest,
+            },
+            turn * rest * rest,
+          );
+        } else draw();
+        let settling = rest > 0;
+        for (const g of grains) {
+          const u = elapsed / g.duration;
+          if (u >= 1) continue;
+          settling = true;
+          const x = g.x + g.vx * elapsed,
+            y = g.y + g.vy * elapsed;
+          const z = gravity * elapsed * (g.duration - elapsed) * 0.5;
+          c.globalAlpha = (1 - u * u) * 0.25;
+          c.fillStyle = "#392312";
+          c.fillRect(x + z * 0.45, y + z * 0.5, g.size, g.size);
+          c.globalAlpha = (1 - u * u) * 0.88;
+          c.fillStyle = g.color;
+          c.fillRect(x, y - z * 0.55, g.size, g.size);
+        }
+        c.globalAlpha = 1;
+        if (!settling) {
           frame = 0;
           return;
         }
-        scatter(stone, force, t);
       }
       frame = requestAnimationFrame(tick);
-    };
+    }
     tick(start);
   }
   function ripple(center: Point, bloom: boolean) {
     strokes.push({ tool: "rings", center: relative(center), bloom });
     onUndo(true);
-    sandSound(0.55, center.x / w, true);
+    sandSound(12, center.x / w);
     bed.start();
     const start = performance.now();
     const tick = (now: number) => {
@@ -440,7 +529,12 @@ export function buildGarden(
   function hit(p: Point) {
     for (let i = stones.length - 1; i >= 0; i--) {
       const s = stones[i];
-      if (Math.hypot(s.x - p.x, s.y - p.y) < s.r * 0.98) return i;
+      const dx = p.x - s.x,
+        dy = p.y - s.y;
+      if (Math.abs(dx) > s.r * 1.1 || Math.abs(dy) > s.r * 1.1) continue;
+      const angle = Math.atan2(dy, dx) / (2 * Math.PI);
+      const edge = s.profile[Math.floor(((angle + 1) % 1) * s.profile.length)];
+      if (Math.hypot(dx, dy) <= edge) return i;
     }
     return -1;
   }
@@ -453,6 +547,7 @@ export function buildGarden(
     enableGardenAudio();
     stopAnimation();
     pointer = e.pointerId;
+    lastMove = e.timeStamp;
     foreground.setPointerCapture(pointer);
     origin = prev = locate(e);
     moving = hit(origin);
@@ -479,18 +574,16 @@ export function buildGarden(
       rakePoint = origin;
       rakeTrail = [];
       showRake = true;
-      isRaking = false;
+      isRaking = true;
       foreground.style.cursor = "none";
+      sandSound(0, origin.x / w, Number(host.dataset.teeth) || 5);
       draw();
-      hold = window.setTimeout(() => {
-        finish();
-        ripple(origin, true);
-      }, 475);
     }
   }
   function move(e: PointerEvent) {
     const p = locate(e);
     if (pointer === undefined) {
+      if (frame && strokes[strokes.length - 1]?.tool === "move") return;
       const overStone = hit(p) >= 0;
       const inRakeMode = host.dataset.tool === "rake";
       if (!overStone && inRakeMode && e.pointerType !== "touch") {
@@ -518,6 +611,8 @@ export function buildGarden(
         ? 0.5
         : pitch * 0.24;
     if (dist < minDist) return;
+    const seconds = Math.max(0.008, (e.timeStamp - lastMove) / 1000);
+    lastMove = e.timeStamp;
     clearTimeout(hold);
     if (moving >= 0) {
       dragStone({ x: p.x - offset.x, y: p.y - offset.y });
@@ -538,8 +633,7 @@ export function buildGarden(
         stroke = {
           tool,
           path: [relative(origin)],
-          width: teeth / 2 + 0.15,
-          teeth,
+          teeth: tool === "rake" ? teeth : undefined,
           angles: tool === "rake" ? [dir] : undefined,
         };
       }
@@ -580,19 +674,18 @@ export function buildGarden(
         isRaking = true;
         bed.sweep(prevPoint, smoothed, {
           tool: "rake",
-          width: stroke.width,
           teeth: stroke.teeth,
           angleA: prevAngle,
           angleB: rakeAngle,
         });
         stroke.path.push(relative(smoothed));
         stroke.angles?.push(rakeAngle);
-        sandSound(Math.min(1, sDist / pitch), smoothed.x / w);
+        sandSound(sDist / (pitch * seconds), smoothed.x / w, stroke.teeth);
         draw();
       } else if (stroke.tool === "stylus" || stroke.tool === "smooth") {
-        bed.sweep(prev, p, { tool: stroke.tool, width: stroke.width });
+        bed.sweep(prev, p, { tool: stroke.tool });
         stroke.path.push(relative(p));
-        sandSound(Math.min(1, dist / pitch), p.x / w);
+        sandSound(dist / (pitch * seconds), p.x / w);
       }
     }
     prev = p;
@@ -606,19 +699,28 @@ export function buildGarden(
   function finish(e?: PointerEvent) {
     if (pointer === undefined || (e && e.pointerId !== pointer)) return;
     clearTimeout(hold);
-    if (moving >= 0 && e?.type === "pointerup") move(e);
+    if (e?.type === "pointerup") move(e);
     if (moving >= 0 && samples.length > 1 && e?.type === "pointerup") {
       releaseStone(e.timeStamp);
       foreground.style.cursor = "crosshair";
-    } else if (!stroke && e?.type === "pointerup") {
-      const p = moving < 0 ? origin : stones[moving];
-      ripple(p, false);
+    } else if (moving < 0 && !stroke && e?.type === "pointerup") {
+      if (host.dataset.tool === "rake") {
+        const teeth = Number(host.dataset.teeth) || 5;
+        bed.start();
+        bed.sweep(origin, origin, { tool: "rake", teeth, angleA: rakeAngle });
+        stroke = {
+          tool: "rake",
+          teeth,
+          path: [relative(origin)],
+          angles: [rakeAngle],
+        };
+      } else if (host.dataset.tool === "stylus") ripple(origin, false);
     }
     if (stroke) {
       strokes.push(stroke);
       onUndo(true);
+      if (stroke.tool !== "rake" || stroke.path.length > 1) stopSandSound();
       stroke = undefined;
-      stopSandSound();
     }
     isRaking = false;
     rakeTrail = [];
@@ -631,7 +733,7 @@ export function buildGarden(
       moving = -1;
       draw();
       foreground.style.cursor = "grab";
-    } else {
+    } else if (!frame) {
       draw();
     }
   }
@@ -676,6 +778,7 @@ export function buildGarden(
   foreground.addEventListener("lostpointercapture", finish);
   window.addEventListener("keydown", keyboard);
   return {
+    resize,
     undo,
     clear,
     dispose() {

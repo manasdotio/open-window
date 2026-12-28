@@ -1,19 +1,22 @@
 import { useEffect, useRef } from "react";
-import { fireplace } from "./fireplace";
 import { terrarium, bonsai } from "./plants";
-import { stars } from "./stars";
-import { ocean } from "./ocean";
-import { rainWindow } from "./rainWindow";
 import {
   layer,
   oval,
   seeded,
   type Options,
+  type Factory,
   type World,
   type Brush,
 } from "./landscape";
 import { scenes, type SceneName } from "./preferences";
-const worlds = { fireplace, terrarium, stars, ocean, window: rainWindow };
+const worlds = {
+  fireplace: async () => (await import("./fireplace")).fireplace,
+  terrarium: async () => terrarium,
+  stars: async () => (await import("./stars")).stars,
+  ocean: async () => (await import("./ocean")).ocean,
+  window: async () => (await import("./rainWindow")).rainWindow,
+};
 export type NewScene = keyof typeof worlds;
 export function isNew(scene: SceneName): scene is NewScene {
   return Object.hasOwn(worlds, scene);
@@ -30,7 +33,8 @@ export function CanvasWorld(props: Props) {
     const el = ref.current!,
       c = el.getContext("2d", { alpha: false })!;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-    let world: World,
+    let factory: Factory,
+      world: World,
       frame = 0,
       time = 0,
       last = 0,
@@ -48,12 +52,21 @@ export function CanvasWorld(props: Props) {
       if (world && el.width === w && el.height === h) return;
       el.width = w;
       el.height = h;
-      world = worlds[scene as NewScene](c, w, h, current.current);
+      world = factory(c, w, h, current.current);
       dirty = true;
     }
     const observer = new ResizeObserver(resize);
-    observer.observe(el);
-    resize();
+    let disposed = false;
+    void worlds[scene]()
+      .then((build) => {
+        if (disposed) return;
+        factory = build;
+        observer.observe(el);
+        resize();
+      })
+      .catch(() => {
+        if (!disposed) current.current.notify("Unable to load this scene.");
+      });
     function draw(now: number) {
       frame = requestAnimationFrame(draw);
       const fixed = reduce.matches || current.current.paused;
@@ -94,6 +107,7 @@ export function CanvasWorld(props: Props) {
     el.addEventListener("world-action", action);
     frame = requestAnimationFrame(draw);
     return () => {
+      disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
       el.removeEventListener("pointerdown", point);
@@ -190,6 +204,7 @@ export function Atmosphere({
       p: rand() * 6.28,
     }));
     function resize() {
+      if (w === el.clientWidth && h === el.clientHeight) return;
       w = el.width = el.clientWidth;
       h = el.height = el.clientHeight;
       if (garden) {

@@ -52,176 +52,144 @@ export function enableGardenAudio() {
   ensureContext();
   if (context.state === "suspended") void context.resume().catch(() => {});
 }
-type SandRig = {
-  source: AudioBufferSourceNode;
-  filter: BiquadFilterNode;
-  pan: StereoPannerNode;
-  gain: GainNode;
-  limiter: DynamicsCompressorNode;
-};
-let sandRig: SandRig | undefined;
-let sandGrainBuf: AudioBuffer | undefined;
-let sandIdleTimer = 0;
-let lastGrain = -1;
-let lastSpeed = 0;
-
-function ensureSandRig() {
-  if (sandRig) return sandRig;
+// A continuous low swish with a much quieter layer of fine sand. Slow changes
+// in pressure keep the sound alive without individual clicks or hard attacks.
+let sandBuffer: AudioBuffer | undefined;
+function sandTexture() {
+  if (sandBuffer) return sandBuffer;
   const rate = context.sampleRate;
-  const seconds = 3.2;
-  const length = Math.floor(rate * seconds);
-  const fadeLen = Math.floor(rate * 0.18);
-  const buffer = context.createBuffer(2, length, rate);
-  // Decorrelated stereo dry-sand loop: warm mid-low body + fine quartz grit.
+  const buffer = context.createBuffer(2, Math.floor(rate * 4), rate);
+  const smoothing = (hz: number) => 1 - Math.exp((-2 * Math.PI * hz) / rate);
+  const deep = smoothing(390),
+    soft = smoothing(780),
+    fine = smoothing(2550);
   for (let ch = 0; ch < 2; ch++) {
-    const out = buffer.getChannelData(ch);
-    const raw = new Float32Array(length + fadeLen);
+    const data = buffer.getChannelData(ch);
     let body = 0,
-      mid = 0,
-      prev = 0;
-    for (let i = 0; i < raw.length; i++) {
+      silk = 0,
+      grains = 0,
+      pressure = 1,
+      target = 1;
+    for (let i = 0; i < data.length; i++) {
+      if (Math.random() < 18 / rate) target = 0.84 + Math.random() * 0.32;
+      pressure += (target - pressure) * (49 / rate);
       const n = Math.random() * 2 - 1;
-      body = 0.86 * body + 0.14 * n;
-      mid = 0.56 * mid + 0.44 * n;
-      const air = n - prev;
-      prev = n;
-      // Sparse soft quartz grain micro-flutters baked into the texture.
-      const micro = Math.random() < 0.0022 ? (Math.random() * 2 - 1) * 0.28 : 0;
-      raw[i] = body * 1.15 + (mid - body) * 0.62 + air * 0.09 + micro;
+      body += deep * (n - body);
+      silk += soft * (body - silk);
+      grains += fine * (n - grains);
+      data[i] = (silk * 1.75 + (grains - body) * 0.31) * pressure;
     }
-    for (let i = 0; i < length; i++) {
-      if (i < fadeLen) {
-        const u = i / fadeLen;
-        out[i] = raw[i] * Math.sin(u * Math.PI * 0.5) + raw[length + i] * Math.cos(u * Math.PI * 0.5);
-      } else {
-        out[i] = raw[i];
-      }
+    const fade = Math.floor(rate * 0.09);
+    for (let i = 0; i < fade; i++) {
+      const k = data.length - fade + i;
+      const angle = ((i / fade) * Math.PI) / 2;
+      data[k] = data[k] * Math.cos(angle) + data[i] * Math.sin(angle);
     }
   }
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-  source.loop = true;
+  return (sandBuffer = buffer);
+}
 
+function startSand(rake: boolean) {
+  const source = context.createBufferSource();
+  source.buffer = sandTexture();
+  source.loop = true;
+  source.loopStart = 0.09;
+  source.playbackRate.value = rake ? 0.92 : 1.38;
   const hp = context.createBiquadFilter();
   hp.type = "highpass";
-  hp.frequency.value = 195;
-  hp.Q.value = 0.5;
-
+  hp.frequency.value = rake ? 86 : 180;
+  hp.Q.value = 0.68;
   const filter = context.createBiquadFilter();
   filter.type = "lowpass";
-  filter.frequency.value = 1350;
-  filter.Q.value = 0.72;
-
+  filter.frequency.value = 1150;
+  filter.Q.value = 0.62;
   const pan = context.createStereoPanner();
-  pan.pan.value = 0;
-
   const gain = context.createGain();
   gain.gain.value = 0;
-
-  // Soft ceiling so rapid back-and-forth spamming stays silky and never clips.
-  const limiter = context.createDynamicsCompressor();
-  limiter.threshold.value = -16;
-  limiter.knee.value = 18;
-  limiter.ratio.value = 4.5;
-  limiter.attack.value = 0.005;
-  limiter.release.value = 0.09;
-
-  source.connect(hp).connect(filter).connect(pan).connect(limiter).connect(gain).connect(output);
-  source.start();
-  sandRig = { source, filter, pan, gain, limiter };
-  return sandRig;
+  source.connect(hp).connect(filter).connect(pan).connect(gain).connect(output);
+  source.start(0, Math.random() * source.buffer.duration);
+  return { source, filter, pan, gain, rake };
 }
-
-function sandPebble(speed: number, panX: number, rig: SandRig) {
-  const t = context.currentTime;
-  // Strictly rate-limited so frantic dragging never machine-guns.
-  if (t - lastGrain < 0.078) return;
-  lastGrain = t;
-  const rate = context.sampleRate;
-  if (!sandGrainBuf) {
-    sandGrainBuf = context.createBuffer(1, Math.ceil(rate * 0.07), rate);
-    const data = sandGrainBuf.getChannelData(0);
-    let lp = 0;
-    for (let i = 0; i < data.length; i++) {
-      const u = i / data.length;
-      const n = Math.random() * 2 - 1;
-      lp = 0.45 * lp + 0.55 * n;
-      data[i] = lp * Math.sin(Math.PI * u) * Math.exp(-u * 3.8);
-    }
-  }
-  const src = context.createBufferSource();
-  src.buffer = sandGrainBuf;
-  src.playbackRate.value = 0.78 + speed * 0.42 + Math.random() * 0.34;
-  const g = context.createGain();
-  g.gain.value = (0.03 + speed * 0.045) * (0.7 + Math.random() * 0.45);
-  rig.pan.pan.setTargetAtTime((panX - 0.5) * 0.85, t, 0.04);
-  src.connect(g).connect(rig.limiter);
-  src.start(t);
-}
+let sandRig: ReturnType<typeof startSand> | undefined;
+let sandIdleTimer = 0;
 
 export function stopSandSound() {
-  if (!sandRig || !context) return;
   clearTimeout(sandIdleTimer);
-  sandIdleTimer = 0;
-  lastSpeed = 0;
-  sandRig.gain.gain.setTargetAtTime(0, context.currentTime, 0.055);
-}
-
-export function sandSound(speed: number, panX = 0.5, tap = false) {
-  if (muted || !window.AudioContext) return;
-  ensureContext();
-  if (context.state === "suspended") void context.resume().catch(() => {});
-  const rig = ensureSandRig();
+  if (!sandRig) return;
   const t = context.currentTime;
-  const clamped = Math.max(0, Math.min(1, speed));
-  const pos = Math.max(0, Math.min(1, panX));
-  // Smooth velocity curves: slow raking is deep & cozy, fast raking opens softly.
-  const eased = lastSpeed * 0.35 + clamped * 0.65;
-  lastSpeed = eased;
-  const targetGain = 0.14 + Math.pow(eased, 0.72) * 0.32;
-  const targetCutoff = 980 + Math.pow(eased, 0.8) * 2150;
-
-  rig.pan.pan.setTargetAtTime((pos - 0.5) * 0.85, t, 0.045);
-  rig.filter.frequency.setTargetAtTime(targetCutoff, t, 0.035);
-  rig.gain.gain.setTargetAtTime(targetGain, t, tap ? 0.018 : 0.025);
-  if (tap || clamped > 0.14) sandPebble(eased, pos, rig);
-
-  clearTimeout(sandIdleTimer);
-  sandIdleTimer = window.setTimeout(() => {
-    sandIdleTimer = 0;
-    lastSpeed = 0;
-    if (sandRig && context)
-      sandRig.gain.gain.setTargetAtTime(0, context.currentTime, tap ? 0.085 : 0.07);
-  }, tap ? 160 : 95);
+  sandRig.gain.gain.cancelScheduledValues(t);
+  sandRig.gain.gain.setTargetAtTime(0, t, 0.055);
+  sandRig.source.stop(t + 0.34);
+  sandRig = undefined;
 }
-// A short, low impact followed by grains settling. Larger stones land lower.
-export function stoneSound(force: number, radius: number) {
+
+// Speed changes pressure and brightness gently, without pitching the rake up.
+export function sandSound(speed: number, panX: number, teeth = 0) {
   if (muted || !window.AudioContext) return;
-  ensureContext();
-  if (context.state === "suspended") void context.resume().catch(() => {});
+  enableGardenAudio();
+  const rake = teeth > 0;
+  if (sandRig && sandRig.rake !== rake) stopSandSound();
+  const rig = (sandRig ??= startSand(rake));
+  const t = context.currentTime;
+  const pace = Math.sqrt(Math.min(1, speed / 68));
+  const level = rake
+    ? (0.14 + pace * 0.32) * (0.9 + teeth * 0.02)
+    : 0.08 + pace * 0.19;
+  rig.pan.pan.setTargetAtTime((panX - 0.5) * 0.68, t, 0.075);
+  rig.filter.frequency.setTargetAtTime(
+    rake ? 1250 + pace * 1450 : 2500 + pace * 1600,
+    t,
+    0.09,
+  );
+  // Bridge sparse pointer samples without restarting the texture mid-stroke.
+  rig.gain.gain.cancelScheduledValues(t);
+  rig.gain.gain.setTargetAtTime(level, t, 0.038);
+  rig.gain.gain.setTargetAtTime(0, t + 0.16, 0.085);
+  clearTimeout(sandIdleTimer);
+  sandIdleTimer = window.setTimeout(stopSandSound, 530);
+}
+
+function playContact(buffer: AudioBuffer, panX: number) {
+  const source = context.createBufferSource();
+  const pan = context.createStereoPanner();
+  pan.pan.value = (panX - 0.5) * 1.15;
+  source.buffer = buffer;
+  source.connect(pan).connect(output);
+  source.start();
+}
+
+// A dull strike and a short spray of grains. Heavier stones settle lower.
+export function stoneSound(force: number, radius: number, panX: number) {
+  if (muted || !window.AudioContext) return;
+  enableGardenAudio();
   const rate = context.sampleRate;
-  const buffer = context.createBuffer(1, Math.ceil(rate * 0.44), rate);
+  const buffer = context.createBuffer(1, Math.ceil(rate * 0.46), rate);
   const data = buffer.getChannelData(0);
-  const hz = 148 - radius * 15;
+  const mass = Math.min(1, radius / 5);
+  const hz = 163 - mass * 89 + Math.random() * 8;
+  const volume = (0.35 + 0.54 * force) * (0.68 + 0.32 * mass);
   let low = 0,
-    grit = 0;
+    grit = 0,
+    scatter = 0;
   for (let i = 0; i < data.length; i++) {
     const t = i / rate;
     const noise = Math.random() * 2 - 1;
-    low += 0.08 * (noise - low);
-    grit += 0.38 * (noise - grit);
-    const phase = 2 * Math.PI * hz * (t + 0.009 * (1 - Math.exp(-t * 68)));
+    low += 0.07 * (noise - low);
+    grit += 0.4 * (noise - grit);
+    const phase = 2 * Math.PI * hz * (t + 0.005 * (1 - Math.exp(-t * 72)));
     const thump =
-      (0.42 * Math.sin(phase) + 0.14 * Math.sin(phase * 1.62) + low) *
-      Math.exp(-t * 29);
-    const rush =
-      (grit - low) * 0.46 * (1 - Math.exp(-t * 95)) * Math.exp(-t * 12);
-    data[i] = (0.55 + 0.42 * force) * Math.min(1, t * 700) * (thump + rush);
+      (0.32 * Math.sin(phase) + 0.13 * Math.sin(phase * 1.73) + low) *
+      Math.exp(-t * (44 - 16 * mass));
+    if (Math.random() < 95 / rate) scatter = Math.random();
+    scatter *= 1 - 225 / rate;
+    const sand =
+      (grit - low) *
+      (0.38 + scatter * 0.65) *
+      (1 - Math.exp(-t * 150)) *
+      Math.exp(-t * (21 - 10 * force));
+    data[i] = volume * Math.min(1, t * 950) * (thump + sand);
   }
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-  source.connect(output);
-  source.start();
+  playContact(buffer, panX);
 }
 
 const soundBuffers = new Map<string, AudioBuffer>();

@@ -4,11 +4,13 @@ type Brush = CanvasRenderingContext2D;
 const tau = Math.PI * 2;
 
 // Rounded slate, with a broken mineral vein and small patches of moss.
-export function stoneArt(radius: number, seed: number) {
+export function stoneArt(radius: number, seed: number, movable = false) {
   const r = Math.ceil(radius);
-  const c = layer(4 * r, 4 * r);
+  const ground = layer(4 * r, 4 * r);
+  const c = movable ? layer(4 * r, 4 * r) : ground;
   const random = seeded(732 * seed);
   c.translate(2 * r, 2 * r);
+  if (movable) ground.translate(2 * r, 2 * r);
   const tilt = (random() - 0.5) * 1.8;
   const outline = new Path2D();
   const radiusAt = (t: number) =>
@@ -35,19 +37,19 @@ export function stoneArt(radius: number, seed: number) {
     );
   }
   outline.closePath();
-  c.fillStyle = "#35241b";
+  ground.fillStyle = "#35241b";
   for (const [offset, blur, alpha] of [
     [0.29, 0.26, 0.38],
     [0.105, 0.1, 0.62],
     [0.03, 0.04, 0.86],
   ]) {
-    c.shadowOffsetX = r * offset * 0.75;
-    c.shadowOffsetY = r * offset;
-    c.shadowColor = "rgba(46,27,15," + alpha + ")";
-    c.shadowBlur = r * blur;
-    c.fill(outline);
+    ground.shadowOffsetX = r * offset * 0.75;
+    ground.shadowOffsetY = r * offset;
+    ground.shadowColor = "rgba(46,27,15," + alpha + ")";
+    ground.shadowBlur = r * blur;
+    ground.fill(outline);
   }
-  c.shadowColor = "transparent";
+  ground.shadowColor = "transparent";
   c.save();
   c.clip(outline);
   const warm = seed % 2 === 0;
@@ -130,7 +132,20 @@ export function stoneArt(radius: number, seed: number) {
       }
     }
   }
-  return { image: c.canvas, profile };
+  const shadow = movable ? layer(4 * r, 4 * r) : ground;
+  if (movable) {
+    ground.drawImage(c.canvas, -2 * r, -2 * r);
+    shadow.translate(2 * r, 2 * r);
+    shadow.filter = "blur(" + r * 0.16 + "px)";
+    shadow.fillStyle = "#321f12";
+    shadow.fill(outline);
+  }
+  return {
+    image: ground.canvas,
+    body: c.canvas,
+    shadow: shadow.canvas,
+    profile,
+  };
 }
 
 function bamboo(

@@ -9,10 +9,14 @@ function tail(c: Brush, fish: Koi, shadow: boolean) {
   const sweep = Math.sin(fish.phase - 5.6) * (0.36 + 0.72 * fish.effort);
   const trail = 0.236 + fish.veil * 0.148;
   const sway = sweep * (0.045 + fish.veil * 0.064);
-  const fin = c.createLinearGradient(0, 0, -trail, 0);
-  fin.addColorStop(0, fish.fin + "ee");
-  fin.addColorStop(0.58, fish.fin + "b8");
-  fin.addColorStop(1, fish.fin + "47");
+  let fin: CanvasGradient | string = shadowInk;
+  if (!shadow) {
+    fin = c.createLinearGradient(0, 0, -trail, 0);
+    fin.addColorStop(0, fish.fin + "ee");
+    fin.addColorStop(0.58, fish.fin + "b8");
+    fin.addColorStop(1, fish.fin + "47");
+  }
+  c.fillStyle = fin;
   for (const side of sides) {
     const tip = side * (0.104 + fish.veil * 0.047) + sway;
     c.beginPath();
@@ -33,14 +37,13 @@ function tail(c: Brush, fish: Koi, shadow: boolean) {
       0,
       -side * 0.013,
     );
-    c.fillStyle = shadow ? shadowInk : fin;
     c.fill();
     if (shadow) continue;
     c.strokeStyle = fish.fin + "77";
     c.lineWidth = 0.004;
+    c.beginPath();
     for (let j = 0; j < 6; j++) {
       const f = j / 6;
-      c.beginPath();
       c.moveTo(-0.006, side * 0.016);
       c.bezierCurveTo(
         -0.071,
@@ -50,8 +53,8 @@ function tail(c: Brush, fish: Koi, shadow: boolean) {
         -trail * (0.98 - 0.28 * f),
         tip * (0.99 - 0.78 * f) + sway * f * 0.58,
       );
-      c.stroke();
     }
+    c.stroke();
   }
 }
 
@@ -65,12 +68,15 @@ export function paintKoi(
   const opacity = shadow
     ? (clearWater ? 0.49 : 0.35) - depth * 0.18
     : 1 - depth * 0.44;
-  function pose(i: number) {
-    const p = spine[i],
-      q = spine[i + 1] ?? p,
+  const angles = spine.map((p, i) => {
+    const q = spine[i + 1] ?? p,
       prev = spine[i - 1] ?? p;
+    return Math.atan2(prev.y - q.y, prev.x - q.x);
+  });
+  function pose(i: number) {
+    const p = spine[i];
     c.translate(p.x, p.y);
-    c.rotate(Math.atan2(prev.y - q.y, prev.x - q.x));
+    c.rotate(angles[i]);
     c.scale(length, length);
   }
   c.save();
@@ -96,8 +102,8 @@ export function paintKoi(
     if (!shadow) {
       c.lineWidth = 0.005;
       c.strokeStyle = fish.fin + "b8";
+      c.beginPath();
       for (let i = 0; i < 6; i++) {
-        c.beginPath();
         c.moveTo(0.016, 0.103);
         c.quadraticCurveTo(
           -0.04,
@@ -105,8 +111,8 @@ export function paintKoi(
           -reach * (0.92 - i * 0.14),
           0.2 - i * 0.006,
         );
-        c.stroke();
       }
+      c.stroke();
     }
     c.restore();
     c.save();
@@ -131,9 +137,7 @@ export function paintKoi(
     for (let j = 0; j < profile.length; j++) {
       const i = side === 1 ? j : profile.length - 1 - j;
       const p = spine[i],
-        q = spine[i + 1] ?? p,
-        prev = spine[i - 1] ?? p;
-      const a = Math.atan2(prev.y - q.y, prev.x - q.x);
+        a = angles[i];
       border.push({
         x: p.x - Math.sin(a) * profile[i] * length * side,
         y: p.y + Math.cos(a) * profile[i] * length * side,
@@ -167,22 +171,28 @@ export function paintKoi(
   }
   // Overlapping scale edges catch light in a narrow band as the back rolls.
   const sheen = Math.sin(fish.phase * 0.55) * 0.54;
-  c.lineWidth = 0.004;
-  for (let i = 4; i < 13; i++) {
-    c.save();
-    pose(i);
+  // Alternate rows have identical highlights. Stroke each band in one pass.
+  c.strokeStyle = fish.fin;
+  c.lineWidth = 0.004 * length;
+  const r = 0.023 * length;
+  for (let parity = 0; parity < 2; parity++) {
     for (let j = -2; j <= 2; j++) {
-      const v = (j + 0.5 * (i % 2)) * 0.37;
+      const v = (j + 0.5 * parity) * 0.37;
       c.globalAlpha =
         (0.12 + 0.36 * Math.exp(-((v - sheen) ** 2) * 11)) * opacity;
       c.beginPath();
-      c.arc(0, profile[i] * v, 0.023, 1.88, 4.39);
-      c.strokeStyle = fish.fin;
-      c.lineWidth = 0.004;
+      for (let i = 4 + parity; i < 13; i += 2) {
+        const a = angles[i],
+          offset = profile[i] * length * v;
+        const x = spine[i].x - Math.sin(a) * offset,
+          y = spine[i].y + Math.cos(a) * offset;
+        c.moveTo(x + r * Math.cos(a + 1.88), y + r * Math.sin(a + 1.88));
+        c.arc(x, y, r, a + 1.88, a + 4.39);
+      }
       c.stroke();
     }
-    c.restore();
   }
+  c.globalAlpha = opacity;
   c.save();
   pose(4);
   const tint = c.createLinearGradient(0, -0.123, 0, 0.123);

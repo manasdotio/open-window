@@ -155,6 +155,7 @@ export function skyBed(width: number, height: number, scale: number) {
   const view = layer(w, h);
   const image = view.createImageData(w, h);
   const out = image.data;
+  out.fill(255); // The bed stays opaque as the refracted RGB channels change.
   // Sample wave normals on a coarse grid and interpolate the bent rays
   // between samples. Depth determines how far a stone appears to shift.
   const step = 6,
@@ -163,20 +164,26 @@ export function skyBed(width: number, height: number, scale: number) {
   const dx = new Float32Array(cols * rows),
     dy = new Float32Array(cols * rows);
   const light = new Float32Array(cols * rows);
+  const horizontal = new Float64Array(cols);
   function draw(c: CanvasRenderingContext2D, time: number, rain: number) {
-    const t = time * 0.65;
-    for (let y = 0, i = 0; y < rows; y++)
+    const t = time * 0.65,
+      power = s * (1 + rain * 0.55);
+    for (let x = 0; x < cols; x++)
+      horizontal[x] = Math.sin(((x * step) / s) * 0.018 - t);
+    for (let y = 0, i = 0; y < rows; y++) {
+      const v = (y * step) / s;
+      const cross = Math.cos(v * 0.035 + t),
+        drift = Math.sin(v * 0.06 - t);
       for (let x = 0; x < cols; x++, i++) {
-        const u = (x * step) / s,
-          v = (y * step) / s;
-        const a = u * 0.037 + v * 0.054 + t * 1.8 + Math.sin(u * 0.018 - t);
-        const b = v * 0.081 - u * 0.024 - t * 1.37 + Math.cos(v * 0.035 + t);
-        const d = u * 0.097 + v * 0.016 + t * 1.67 + Math.sin(v * 0.06 - t);
-        const power = s * (1 + rain * 0.55);
-        dx[i] =
-          power * (1.9 * Math.cos(a) - 0.86 * Math.cos(b) + 0.8 * Math.cos(d));
-        dy[i] =
-          power * (1.6 * Math.cos(a) + 1.67 * Math.cos(b) + 0.4 * Math.cos(d));
+        const u = (x * step) / s;
+        const a = u * 0.037 + v * 0.054 + t * 1.8 + horizontal[x];
+        const b = v * 0.081 - u * 0.024 - t * 1.37 + cross;
+        const d = u * 0.097 + v * 0.016 + t * 1.67 + drift;
+        const ca = Math.cos(a),
+          cb = Math.cos(b),
+          cd = Math.cos(d);
+        dx[i] = power * (1.9 * ca - 0.86 * cb + 0.8 * cd);
+        dy[i] = power * (1.6 * ca + 1.67 * cb + 0.4 * cd);
         // Converging rays form brighter streaks on the bottom.
         const focus =
           Math.sin(a) * 0.32 + Math.sin(b) * 0.42 + Math.sin(d) * 0.26;
@@ -184,6 +191,7 @@ export function skyBed(width: number, height: number, scale: number) {
           (focus * 6 + Math.max(0, focus - 0.42) ** 2 * 111) *
           (1 - rain * 0.68);
       }
+    }
     for (let y = 0; y < h; y++) {
       const row = Math.floor(y / step) * cols,
         f = (y % step) / step;
@@ -206,15 +214,30 @@ export function skyBed(width: number, height: number, scale: number) {
           const p = ((py | 0) * w + (px | 0)) * 4,
             fx = px - (px | 0),
             fy = py - (py | 0);
-          for (let channel = 0; channel < 3; channel++) {
-            const n = p + channel,
-              m = n + w * 4;
-            out[k + channel] =
-              (source[n] * (1 - fx) + source[n + 4] * fx) * (1 - fy) +
-              (source[m] * (1 - fx) + source[m + 4] * fx) * fy +
-              l;
-          }
-          out[k + 3] = 255;
+          // Reuse the four bilinear weights across all three channels.
+          const q = p + w * 4;
+          const tl = (1 - fx) * (1 - fy),
+            tr = fx * (1 - fy),
+            bl = (1 - fx) * fy,
+            br = fx * fy;
+          out[k] =
+            source[p] * tl +
+            source[p + 4] * tr +
+            source[q] * bl +
+            source[q + 4] * br +
+            l;
+          out[k + 1] =
+            source[p + 1] * tl +
+            source[p + 5] * tr +
+            source[q + 1] * bl +
+            source[q + 5] * br +
+            l;
+          out[k + 2] =
+            source[p + 2] * tl +
+            source[p + 6] * tr +
+            source[q + 2] * bl +
+            source[q + 6] * br +
+            l;
         }
       }
     }

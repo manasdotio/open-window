@@ -88,7 +88,29 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     return item;
   }
   const cube = new T.BoxGeometry(),
-    sphere = new T.SphereGeometry(1, 24, 16);
+    sphere = new T.SphereGeometry(1, 24, 16),
+    rodShape = new T.CylinderGeometry(1, 1, 1, 10);
+  // These parts have fixed transforms relative to their parent. Keep moving
+  // parents (such as the vines) separate so each can still sway independently.
+  function instances(
+    root: T.Object3D,
+    geometry: T.BufferGeometry,
+    paint: Paint,
+    count: number,
+    place: (part: T.Object3D, index: number) => string | void,
+  ) {
+    const batch = new T.InstancedMesh(geometry, matte(paint), count);
+    batch.castShadow = batch.receiveShadow = true;
+    const part = new T.Object3D();
+    const color = new T.Color();
+    for (let i = 0; i < count; i++) {
+      const tint = place(part, i);
+      part.updateMatrix();
+      batch.setMatrixAt(i, part.matrix);
+      if (tint) batch.setColorAt(i, color.set(tint));
+    }
+    root.add(batch);
+  }
   function box(
     root: T.Object3D,
     x: number,
@@ -145,6 +167,16 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       z,
     );
   }
+  function positionRod(item: T.Object3D, start: Point, end: Point, r: number) {
+    const a = new T.Vector3(...start),
+      b = new T.Vector3(...end);
+    item.position.lerpVectors(a, b, 0.5);
+    item.scale.set(r, a.distanceTo(b), r);
+    item.quaternion.setFromUnitVectors(
+      new T.Vector3(0, 1, 0),
+      b.sub(a).normalize(),
+    );
+  }
   function rod(
     root: T.Object3D,
     start: Point,
@@ -152,24 +184,8 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     r: number,
     paint: Paint,
   ) {
-    const a = new T.Vector3(...start),
-      b = new T.Vector3(...end),
-      center = a.clone().lerp(b, 0.5);
-    const item = cylinder(
-      root,
-      center.x,
-      center.y,
-      center.z,
-      r,
-      a.distanceTo(b),
-      paint,
-      r,
-      10,
-    );
-    item.quaternion.setFromUnitVectors(
-      new T.Vector3(0, 1, 0),
-      b.sub(a).normalize(),
-    );
+    const item = mesh(root, rodShape, paint);
+    positionRod(item, start, end, r);
     return item;
   }
   function curve(root: T.Object3D, points: Point[], r: number, paint: Paint) {
@@ -470,12 +486,25 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   );
   mesh(scene, new T.TubeGeometry(cord, 80, 0.011, 7, false), ink);
   const bulbs: T.Sprite[] = [];
-  for (let i = 0; i < 26; i++) {
-    const p = cord.getPointAt((i + 0.5) / 26);
-    cylinder(scene, p.x, p.y - 0.04, p.z, 0.021, 0.08, ink);
-    ball(scene, p.x, p.y - 0.12, p.z, 0.043, 0.064, 0.043, flat("#fff0b1"));
+  const sockets = Array.from({ length: 26 }, (_, i) =>
+    cord.getPointAt((i + 0.5) / 26),
+  );
+  instances(
+    scene,
+    new T.CylinderGeometry(0.021, 0.021, 0.08, 40),
+    ink,
+    sockets.length,
+    (part, i) => {
+      const p = sockets[i];
+      part.position.set(p.x, p.y - 0.04, p.z);
+    },
+  );
+  instances(scene, sphere, flat("#fff0b1"), sockets.length, (part, i) => {
+    const p = sockets[i];
+    part.position.set(p.x, p.y - 0.12, p.z);
+    part.scale.set(0.043, 0.064, 0.043);
     bulbs.push(glow(scene, p.x, p.y - 0.12, p.z + 0.035, 0.42, 0.8));
-  }
+  });
   function books(x: number, y: number, z: number, count: number) {
     const colors = [
       "#8a4141",
@@ -508,24 +537,20 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     cylinder(p, 0, 0.19, 0, 0.235, 0.38, "#c16b49", 0.164);
     cylinder(p, 0, 0.355, 0, 0.247, 0.074, "#dd8656");
     cylinder(p, 0, 0.397, 0, 0.217, 0.016, "#382d28");
-    for (let i = 0; i < 15; i++) {
+    const tips: Point[] = [];
+    instances(p, sphere, "#ffffff", 15, (leaf, i) => {
       const a = i * 2.4,
         r = 0.13 + rand(i) * 0.35,
         h = 0.78 + rand(i + 4) * 0.49;
-      const end: Point = [Math.cos(a) * r, h, Math.sin(a) * r];
-      rod(p, [0, 0.36, 0], end, 0.012, "#425830");
-      const leaf = ball(
-        p,
-        ...end,
-        0.109,
-        0.24,
-        0.044,
-        ["#416641", "#728949", "#35614a"][i % 3],
-      );
-      leaf.rotation.order = "YXZ";
-      leaf.rotation.y = 1.57 - a;
-      leaf.rotation.x = r * 2.6;
-    }
+      leaf.position.set(Math.cos(a) * r, h, Math.sin(a) * r);
+      tips.push(leaf.position.toArray());
+      leaf.scale.set(0.109, 0.24, 0.044);
+      leaf.rotation.set(r * 2.6, 1.57 - a, 0, "YXZ");
+      return ["#416641", "#728949", "#35614a"][i % 3];
+    });
+    instances(p, rodShape, "#425830", tips.length, (stem, i) =>
+      positionRod(stem, [0, 0.36, 0], tips[i], 0.012),
+    );
     shadow(p, 0, 0, 0, 0.76, 0.72);
   }
   plant(1.66, 0.45, -1.14, 0.75);
@@ -539,34 +564,29 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   heart.bezierCurveTo(-0.35, 0.36, -0.87, -0.08, 0, -1);
   heart.bezierCurveTo(0.87, -0.08, 0.35, 0.36, 0, 0);
   const leafShape = new T.ShapeGeometry(heart, 9);
-  const ivyColors = ["#315239", "#65803f", "#829948", "#456b41"].map(
-    (color) => new T.MeshStandardMaterial({ color, side: T.DoubleSide }),
-  );
+  const ivyColors = ["#315239", "#65803f", "#829948", "#456b41"];
+  const ivyMaterial = new T.MeshStandardMaterial({ side: T.DoubleSide });
   const vines: T.Group[] = [];
   function ivy(x: number, y: number, z: number, length: number) {
     const root = group(scene, x, y, z);
     vines.push(root);
     const path: Point[] = [];
     const count = Math.ceil(length / 0.093);
-    for (let j = 0; j <= count; j++) {
+    instances(root, leafShape, ivyMaterial, count + 1, (leaf, j) => {
       const f = j / count;
       const u = 0.055 * Math.sin(f * 9 + x * 4) + f * 0.07;
       const pos: Point = [u, -f * length, 0.035 * Math.sin(j * 0.62)];
       path.push(pos);
       const sign = j % 2 === 0 ? 1 : -1;
-      const leaf = mesh(
-        root,
-        leafShape,
-        ivyColors[Math.floor(rand(j + x) * 4)],
-        ...pos,
-      );
+      leaf.position.set(...pos);
       leaf.scale.setScalar((0.19 + rand(x + j + 1) * 0.095) * (1 - 0.48 * f));
       leaf.rotation.set(
         0.27 + 0.34 * rand(j),
         sign * rand(j + 1) * 0.53,
         sign * (0.56 + 0.53 * rand(j + 3)),
       );
-    }
+      return ivyColors[Math.floor(rand(j + x) * 4)];
+    });
     curve(root, path, 0.009, "#46562e");
   }
   ivy(-2.19, 3.29, -1.1, 1.44);
@@ -854,16 +874,15 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   shadow(blanket, 0, 0, 0, 2.15, 1.32);
   box(blanket, 0, 0.059, 0, 1.37, 0.117, 0.946, "#974338", 0.058);
   box(blanket, 0, 0.063, 0, 1.375, 0.012, 0.952, "#edb77a", 0.006);
-  for (let i = 0; i < 24; i++) {
+  instances(blanket, rodShape, "#dda773", 24, (part, i) => {
     const x = -0.605 + 0.052 * i;
-    rod(
-      blanket,
+    positionRod(
+      part,
       [x, 0.059, 0.477],
       [x, 0.029, 0.52 + rand(i) * 0.026],
       0.011,
-      "#dda773",
     );
-  }
+  });
   // The tree sits between the pencil cup and the mug, rooted on the desk.
   const tree = group(scene, 0.15, 0, -0.67);
   shadow(tree, 0, 0, 0, 0.91, 0.7);
@@ -894,17 +913,14 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       0.019,
       "#744830",
     );
-    for (let j = 0; j < 7; j++)
-      ball(
-        twig,
+    instances(twig, sphere, leaves, 7, (part, j) => {
+      part.position.set(
         dx + 0.14 * Math.cos(j * 2.4),
         0.109 + rand(i * 8 + j) * 0.08,
         0.106 * Math.sin(j * 2.4),
-        0.127,
-        0.073,
-        0.127,
-        leaves,
       );
+      part.scale.set(0.127, 0.073, 0.127);
+    });
     return twig;
   });
   const cat = group(scene, -1.71, 0.09, 0.72);
@@ -1057,11 +1073,23 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     dragging = false,
     moved = false;
   const touches = new Map<number, T.Vector2>();
+  let active = true;
+  let previousStill = "";
+  const viewport = new T.Vector2();
   function layout() {
+    if (!active) return;
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.55, 1900 / w));
-    renderer.setSize(w, h, false);
+    const ratio = Math.min(devicePixelRatio, 1.55, 1900 / w);
+    if (
+      viewport.x === w &&
+      viewport.y === h &&
+      renderer.getPixelRatio() === ratio
+    )
+      return;
+    viewport.set(w, h);
+    renderer.setDrawingBufferSize(w, h, ratio);
+    previousStill = "";
     camera.aspect = w / h;
     camera.fov = camera.aspect < 1 ? 67 : 46;
     camera.updateProjectionMatrix();
@@ -1167,7 +1195,6 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     frame = 0,
     light = read().lamp ? 1 : 0;
   let previousLight = "";
-  let active = true;
   function animate(now: number) {
     if (!active) {
       frame = 0;
@@ -1177,11 +1204,31 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     if (document.hidden || now - last < (dragging ? 12 : 30)) return;
     const dt = Math.min(0.08, (now - last) / 1000);
     last = now;
-    const { period, lamp, vinyl, rain: wet } = read();
+    const { period, lamp, vinyl, rain: wet, climate } = read();
+    const date = new Date();
+    if (reduced.matches) {
+      // The wall clock is the only animation left in reduced motion.
+      const key = [
+        Math.floor(date.getTime() / 1000),
+        yaw,
+        pitch,
+        radius,
+        period,
+        lamp,
+        vinyl,
+        wet,
+        climate.growth,
+        climate.tree,
+        climate.season,
+      ].join(":");
+      if (key === previousStill) return;
+      previousStill = key;
+    } else {
+      previousStill = "";
+      time += dt * climate.speed;
+    }
     const night = period === "Cozy night",
       evening = night || period === "Golden hour";
-    const climate = read().climate;
-    if (!reduced.matches) time += dt * climate.speed;
     const age = climate.growth / (climate.growth + 450);
     tree.visible = climate.tree;
     crown.scale.setScalar(0.48 + 0.58 * age);
@@ -1285,7 +1332,6 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     record.rotation.y = rot;
     indicator.color.set(vinyl ? "#ffc663" : "#6d4d37");
     arm.rotation.y += ((vinyl ? -0.587 : 0) - arm.rotation.y) * ease;
-    const date = new Date();
     hands[0].rotation.z =
       (-tau * (date.getHours() + date.getMinutes() / 60)) / 12;
     hands[1].rotation.z = (-tau * date.getMinutes()) / 60;

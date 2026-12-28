@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { armBell, bell } from "./audio";
 import { readJSON, readNumber, storage, saveStorage } from "./preferences";
 
@@ -46,9 +46,9 @@ export function useTimer(notify: (message: string) => void) {
   const [history, setHistory] = useState(() =>
     readJSON<History>("history", {}),
   );
-  const growth = Object.values(history).reduce(
-    (sum, day) => sum + day.minutes,
-    0,
+  const growth = useMemo(
+    () => Object.values(history).reduce((sum, day) => sum + day.minutes, 0),
+    [history],
   );
   function toggleChime() {
     saveStorage("chime", String(!chime));
@@ -66,14 +66,27 @@ export function useTimer(notify: (message: string) => void) {
   const label = format(left);
 
   useEffect(() => {
-    const tick = () => setNow(Date.now());
-    const id = window.setInterval(tick, 500);
+    // Wake at the next displayed countdown second or local clock minute.
+    let id: number;
+    function schedule(at: number) {
+      const remaining = timer.end - at;
+      const delay =
+        remaining > 0 ? remaining % 1000 || 1000 : 60000 - (at % 60000);
+      id = window.setTimeout(tick, delay);
+    }
+    function tick() {
+      clearTimeout(id);
+      const at = Date.now();
+      setNow(at);
+      schedule(at);
+    }
+    tick();
     document.addEventListener("visibilitychange", tick);
     return () => {
-      clearInterval(id);
+      clearTimeout(id);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, []);
+  }, [timer.end]);
   useEffect(() => saveStorage("timer", JSON.stringify(timer)), [timer]);
   useEffect(() => {
     if (timer.end && !left) {

@@ -187,6 +187,8 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
 
   function particles(time: number) {
     birds.forEach(({ bird, left, right }, index) => {
+      bird.visible = !rain.visible && read().period !== "Cozy night";
+      if (!bird.visible) return;
       const cycle = (time + 8) % 35;
       const phase = time * 4.72 + index * 1.81;
       bird.position.set(
@@ -194,7 +196,6 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
         5.11 + index * 0.49 + Math.sin(phase * 0.2) * 0.38,
         -29.4 + index * 0.82,
       );
-      bird.visible = !rain.visible && read().period !== "Cozy night";
       const flap =
         Math.sin(phase) *
         0.49 *
@@ -202,42 +203,47 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
       left.rotation.z = -flap;
       right.rotation.z = flap;
     });
-    const points = flies.geometry.attributes.position;
-    for (let i = 0; i < points.count; i++) {
-      points.setXYZ(
-        i,
-        Math.sin(i * 43.81) * 4.1 + 0.32 * Math.sin(i + time * 0.66),
-        -0.64 + 0.62 * Math.sin(i * 3.7 + time * 0.48),
-        -6 + 2.13 * Math.cos(i * 543) + 0.43 * Math.cos(i + time * 0.41),
-      );
-    }
-    points.needsUpdate = true;
-    for (let i = 0; i < petals.count; i++) {
-      const age = (time * (0.05 + 0.012 * Math.cos(i)) + i * 0.618) % 1;
-      const airborne = Math.min(1, age / 0.68);
-      const drift = Math.max(0, age - 0.68);
-      const distance = 4.35 + 2.53 * (1 + Math.cos(i * 21.78));
-      const height = lerp(0.54 * distance, waterLevel + 0.023, airborne);
-      const wind = Math.sin(time * 0.87 + i * 1.8) * 0.23;
-      dummy.position.set(
-        distance * (-0.55 + 0.32 * Math.sin(i * 3.87) + 0.62 * age) + wind,
-        height,
-        -distance + drift * 4 + 0.13 * Math.sin(time * 0.64 + i),
-      );
-      if (drift > 0) dummy.rotation.set(-Math.PI / 2, 0, i + time * 0.27);
-      else
-        dummy.rotation.set(
-          i + time * 1.52,
-          i * 5 + time * 0.89,
-          wind * 4 + time,
+    if (flies.visible) {
+      const points = flies.geometry.attributes.position;
+      for (let i = 0; i < points.count; i++) {
+        points.setXYZ(
+          i,
+          Math.sin(i * 43.81) * 4.1 + 0.32 * Math.sin(i + time * 0.66),
+          -0.64 + 0.62 * Math.sin(i * 3.7 + time * 0.48),
+          -6 + 2.13 * Math.cos(i * 543) + 0.43 * Math.cos(i + time * 0.41),
         );
-      dummy.scale.setScalar(
-        (0.036 + 0.019 * (1 + Math.sin(i * 43))) * smoothstep(1 - age, 0, 0.07),
-      );
-      dummy.updateMatrix();
-      petals.setMatrixAt(i, dummy.matrix);
+      }
+      points.needsUpdate = true;
     }
-    petals.instanceMatrix.needsUpdate = true;
+    if (petals.visible) {
+      for (let i = 0; i < petals.count; i++) {
+        const age = (time * (0.05 + 0.012 * Math.cos(i)) + i * 0.618) % 1;
+        const airborne = Math.min(1, age / 0.68);
+        const drift = Math.max(0, age - 0.68);
+        const distance = 4.35 + 2.53 * (1 + Math.cos(i * 21.78));
+        const height = lerp(0.54 * distance, waterLevel + 0.023, airborne);
+        const wind = Math.sin(time * 0.87 + i * 1.8) * 0.23;
+        dummy.position.set(
+          distance * (-0.55 + 0.32 * Math.sin(i * 3.87) + 0.62 * age) + wind,
+          height,
+          -distance + drift * 4 + 0.13 * Math.sin(time * 0.64 + i),
+        );
+        if (drift > 0) dummy.rotation.set(-Math.PI / 2, 0, i + time * 0.27);
+        else
+          dummy.rotation.set(
+            i + time * 1.52,
+            i * 5 + time * 0.89,
+            wind * 4 + time,
+          );
+        dummy.scale.setScalar(
+          (0.036 + 0.019 * (1 + Math.sin(i * 43))) *
+            smoothstep(1 - age, 0, 0.07),
+        );
+        dummy.updateMatrix();
+        petals.setMatrixAt(i, dummy.matrix);
+      }
+      petals.instanceMatrix.needsUpdate = true;
+    }
     if (!rain.visible) return;
     const positions = rain.geometry.attributes.position;
     for (let i = 0; i < positions.count / 2; i++) {
@@ -280,11 +286,23 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
     targetZoom = 1;
   }
   host.addEventListener("center", reset);
+  let active = true;
+  let previousStill = "";
+  const viewport = new T.Vector2();
   function resize() {
+    if (!active) return;
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65, 2210 / w));
-    renderer.setSize(w, h, false);
+    const ratio = Math.min(devicePixelRatio, 1.65, 2210 / w);
+    if (
+      viewport.x === w &&
+      viewport.y === h &&
+      renderer.getPixelRatio() === ratio
+    )
+      return;
+    viewport.set(w, h);
+    renderer.setDrawingBufferSize(w, h, ratio);
+    previousStill = "";
     camera.aspect = w / h;
     valley.water.getRenderTarget().setSize(Math.min(1024, w), Math.min(720, h));
   }
@@ -383,8 +401,7 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
   let weather = Number(read().rain);
   let time = 0,
     last = -100,
-    frame = 0,
-    active = true;
+    frame = 0;
   function render(now: number) {
     if (!active) {
       frame = 0;
@@ -394,9 +411,24 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
     if (document.hidden || now - last < (touches.size ? 15 : 32)) return;
     const dt = Math.min(0.08, (now - last) / 1000);
     last = now;
-    const { climate } = read();
-    if (!reduced.matches) time += dt * climate.speed;
-    const { period, rain: wet, lanterns } = read();
+    const { climate, period, rain: wet, lanterns } = read();
+    if (reduced.matches) {
+      const key = [
+        goal.x,
+        goal.y,
+        targetZoom,
+        period,
+        wet,
+        lanterns,
+        climate.season,
+        climate.clarity,
+      ].join(":");
+      if (key === previousStill) return;
+      previousStill = key;
+    } else {
+      previousStill = "";
+      time += dt * climate.speed;
+    }
     const ease = reduced.matches ? 1 : 1 - Math.exp(-dt * 10);
     weather = reduced.matches
       ? Number(wet)

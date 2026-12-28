@@ -27,6 +27,30 @@ function caustics() {
     rand() * 512,
     rand() * 512,
   ]);
+  // Distance wraps at the tile seams. From a cell's center to any pixel,
+  // two sites can close their gap by at most the cell's diagonal.
+  function distanceSquared(p: number[], x: number, y: number) {
+    const dx = Math.abs(p[0] - x),
+      dy = Math.abs(p[1] - y);
+    return Math.min(dx, 512 - dx) ** 2 + Math.min(dy, 512 - dy) ** 2;
+  }
+  const cell = 16,
+    cols = 512 / cell;
+  const nearby = Array.from({ length: cols * cols }, (_, i) => {
+    const x = ((i % cols) + 0.5) * cell,
+      y = (Math.floor(i / cols) + 0.5) * cell;
+    let first = Infinity,
+      second = Infinity;
+    for (const p of positions) {
+      const d = distanceSquared(p, x, y);
+      if (d < first) {
+        second = first;
+        first = d;
+      } else if (d < second) second = d;
+    }
+    const limit = (Math.sqrt(second) + cell * Math.SQRT2) ** 2;
+    return positions.filter((p) => distanceSquared(p, x, y) <= limit);
+  });
   const pixels = c.createImageData(512, 512);
   for (let j = 0; j < 512; j++) {
     for (let i = 0; i < 512; i++) {
@@ -35,11 +59,10 @@ function caustics() {
       const y = j + 15 * Math.cos(i * 0.03681 + j * 0.01227);
       let closest = Infinity,
         second = Infinity;
-      for (const p of positions) {
-        const dx = Math.abs(p[0] - x),
-          dy = Math.abs(p[1] - y);
-        const distance =
-          Math.min(dx, 512 - dx) ** 2 + Math.min(dy, 512 - dy) ** 2;
+      const col = Math.floor((x + 512) / cell) % cols;
+      const row = Math.floor((y + 512) / cell) % cols;
+      for (const p of nearby[row * cols + col]) {
+        const distance = distanceSquared(p, x, y);
         if (distance < closest) {
           second = closest;
           closest = distance;
@@ -58,6 +81,24 @@ function caustics() {
   return c.canvas;
 }
 let causticTile: HTMLCanvasElement | undefined;
+// The broad shadows move but their soft falloff never changes.
+const glows = new Map<string, HTMLCanvasElement>();
+function drawGlow(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string,
+) {
+  let image = glows.get(color);
+  if (!image) {
+    const tile = layer(256, 256);
+    haze(tile, 128, 128, 128, color);
+    image = tile.canvas;
+    glows.set(color, image);
+  }
+  c.drawImage(image, x - r, y - r, 2 * r, 2 * r);
+}
 export function buildPond(host: HTMLElement, read: () => PondState) {
   const canvas = document.createElement("canvas");
   const c = canvas.getContext("2d", { alpha: false })!;
@@ -70,11 +111,13 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
   let bed: HTMLCanvasElement,
     garden: HTMLCanvasElement,
     fish: Koi[] = [];
-  let shoals: ReturnType<typeof makeShoals>, willow: HTMLCanvasElement;
+  let shoals: ReturnType<typeof makeShoals>,
+    willow: HTMLCanvasElement | undefined;
   let banks = read().banks;
   let sky: ReturnType<typeof skyPond> | undefined;
   function paintScene() {
     wake.clear();
+    willow = banks === 2 ? paintWillow(scale) : undefined;
     sky = banks === 3 ? skyPond(w, h, scale) : undefined;
     if (sky) {
       return;
@@ -120,8 +163,10 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
   let time = 0,
     last = -100,
     frame = 0,
+    active = true,
     changed = true;
   function resize() {
+    if (!active) return;
     if (!host.clientWidth || !host.clientHeight) return;
     if (host.clientWidth === w && host.clientHeight === h) return;
     const oldW = w,
@@ -134,7 +179,6 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     canvas.height = h * dpr;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     paintScene();
-    willow = paintWillow(scale);
     shoals = makeShoals(w, h, scale);
     lead = undefined;
     disturbance = undefined;
@@ -516,7 +560,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     for (let i = 0; i < 4; i++) {
       const x = w * (0.47 + 0.58 * Math.cos(i * 4.8 + time * 0.045)),
         y = h * (0.5 + 0.58 * Math.sin(i * 3.72 + time * 0.057));
-      haze(c, x, y, scale * 350, sky ? "#5d9ccc17" : "#06335048");
+      drawGlow(c, x, y, scale * 350, sky ? "#5d9ccc17" : "#06335048");
     }
     for (let i = 0; i < 68; i++) {
       const x = w * ((i * 0.618 + time * 0.004) % 1),
@@ -558,7 +602,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     if (sky) sky.surface(c, time, night, wetness);
     refract(c, wake, w, h, waterScale());
     if (!sky) c.drawImage(garden, 0, 0);
-    if (banks === 2) {
+    if (willow) {
       for (const side of [0, 1]) {
         c.save();
         c.translate(side * w, side ? h : 0);
@@ -576,7 +620,8 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
       c.fillStyle = "#e9772726";
       c.fillRect(0, 0, w, h);
     }
-    if (period === "Morning light") haze(c, w * 0.74, 0, w * 0.72, "#fffab345");
+    if (period === "Morning light")
+      drawGlow(c, w * 0.74, 0, w * 0.72, "#fffab345");
     if (!night && !reduce.matches) {
       // Several soft lobes pass together, briefly dimming fish and banks.
       const pass = (time + 12) % 68;
@@ -586,7 +631,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
         c.save();
         c.globalAlpha = (1 - wetness) * Math.min(1, pass / 5, (42 - pass) / 5);
         for (let i = 0; i < 4; i++) {
-          haze(
+          drawGlow(
             c,
             x + w * 0.13 * Math.cos(i * 2.1),
             y + h * 0.18 * Math.sin(i * 2.3),
@@ -657,13 +702,13 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     c.restore();
   }
   let previous = "";
-  let active = true;
   function render(now: number) {
     if (!active) {
       frame = 0;
       return;
     }
     frame = requestAnimationFrame(render);
+    if (document.hidden || now - last < 32) return;
     const { rain, period, paused } = read();
     if (fish.length !== read().population) {
       const count = read().population;
@@ -685,7 +730,6 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
       read().climate.clarity +
       ":" +
       read().climate.season;
-    if (document.hidden || now - last < 32) return;
     const still =
       paused ||
       (reduce.matches &&

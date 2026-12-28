@@ -15,6 +15,7 @@ type SceneProps = RoomState &
   PondState & {
     kind: Kind;
     active: boolean;
+    onReady: () => void;
     onUnavailable: () => void;
     children?: ReactNode;
   };
@@ -52,6 +53,7 @@ export default function SceneLayer(props: SceneProps) {
       if (disposed) return;
       handle.current = build(host, read);
       activate();
+      if (current.current.active) current.current.onReady();
     }
     if (props.kind === "pond") attach(buildPond);
     else {
