@@ -1,10 +1,12 @@
 ﻿import { useEffect, useRef, type ReactNode } from "react";
-import { buildPond, type PondState } from "./pond";
+import type { PondState } from "./pond";
+import { buildPond } from "./pondHost";
 import type { RoomState } from "./room";
 import type { RiverState } from "./river";
 
 type SceneHandle = {
   setActive: (active: boolean) => void;
+  update?: () => void;
   dispose: () => void;
 };
 
@@ -55,7 +57,8 @@ export default function SceneLayer(props: SceneProps) {
       activate();
       if (current.current.active) current.current.onReady();
     }
-    if (props.kind === "pond") attach(buildPond);
+    if (props.kind === "pond")
+      handle.current = buildPond(host, read, props.onReady, fallback);
     else {
       host.addEventListener("webglcontextlost", fallback, true);
       const scene =
@@ -80,6 +83,23 @@ export default function SceneLayer(props: SceneProps) {
   useEffect(() => {
     sync.current?.();
   }, [props.active]);
+
+  useEffect(() => {
+    handle.current?.update?.();
+  }, [
+    props.banks,
+    props.population,
+    props.schools,
+    props.rain,
+    props.period,
+    props.paused,
+    props.climate.clarity,
+    props.climate.speed,
+    props.climate.season,
+    props.climate.aliases,
+    props.climate.snow,
+    props.climate.live,
+  ]);
 
   return (
     <section

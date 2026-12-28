@@ -1,13 +1,14 @@
 ﻿import { haze, layer, oval, paintBed, paintGarden, seeded } from "./pondArt";
 import { spawnKoi, swim, type Koi, type Point } from "./koi";
 import { paintKoi } from "./koiArt";
-import { attachGestures } from "./pondGestures";
+import type { TouchHandlers } from "./pondGestures";
 import { WaterTouch, refract } from "./waterTouch";
-import { pondSplash } from "./audio";
+
 import { makeShoals } from "./shoals";
 import { paintWillow } from "./pondArt";
 import { rockyShore } from "./shore";
 import { skyPond } from "./skyPond";
+import { seasonalParticles } from "./particles";
 
 export interface PondState {
   climate: import("./preferences").Climate;
@@ -99,11 +100,34 @@ function drawGlow(
   }
   c.drawImage(image, x - r, y - r, 2 * r, 2 * r);
 }
-export function buildPond(host: HTMLElement, read: () => PondState) {
-  const canvas = document.createElement("canvas");
-  const c = canvas.getContext("2d", { alpha: false })!;
-  host.prepend(canvas);
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+export type PondView = PondState & {
+  width: number;
+  height: number;
+  ratio: number;
+  reduced: boolean;
+  active: boolean;
+};
+export type PondInput =
+  | { type: "state"; view: PondView }
+  | { type: "feed" }
+  | { type: "press"; point: Point }
+  | { type: "tap" | "drag"; point: Point; flag: boolean };
+export type PondOutput =
+  | { type: "ready" }
+  | { type: "pick"; name: string }
+  | { type: "splash"; x: number; strength: number };
+
+export function createPond(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  view: PondView,
+  send: (event: PondOutput) => void,
+) {
+  // Both contexts implement the same drawing operations used by the pond.
+  const c = canvas.getContext("2d", {
+    alpha: false,
+  }) as CanvasRenderingContext2D;
+  const pondSplash = (x: number, strength: number) =>
+    send({ type: "splash", x, strength });
   let w = 0,
     h = 0,
     scale = 1,
@@ -113,7 +137,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     fish: Koi[] = [];
   let shoals: ReturnType<typeof makeShoals>,
     willow: HTMLCanvasElement | undefined;
-  let banks = read().banks;
+  let banks = view.banks;
   let sky: ReturnType<typeof skyPond> | undefined;
   function paintScene() {
     wake.clear();
@@ -153,13 +177,14 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
   const wake = new WaterTouch();
   const waterScale = () => Math.max(0.78, scale);
   function touchWater(p: Point, start: boolean, power = 1) {
-    if (reduce.matches) return;
+    if (view.reduced) return;
     wake.touch(p.x / waterScale(), p.y / waterScale(), time, start, power);
     changed = true;
   }
   let call: (Point & { until: number }) | undefined;
   const rand = seeded(55);
-  let wetness = Number(read().rain);
+  const particles = seasonalParticles(seeded(231));
+  let wetness = Number(view.rain);
   let time = 0,
     last = -100,
     frame = 0,
@@ -167,14 +192,14 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     changed = true;
   function resize() {
     if (!active) return;
-    if (!host.clientWidth || !host.clientHeight) return;
-    if (host.clientWidth === w && host.clientHeight === h) return;
+    if (!view.width || !view.height) return;
+    if (view.width === w && view.height === h) return;
     const oldW = w,
       oldH = h;
-    w = host.clientWidth;
-    h = host.clientHeight;
+    w = view.width;
+    h = view.height;
     scale = Math.max(0.59, Math.min(1.4, Math.sqrt((w * h) / 950000)));
-    dpr = Math.min(devicePixelRatio, 1.6, 2050 / w);
+    dpr = Math.min(view.ratio, 1.6, 2050 / w);
     canvas.width = w * dpr;
     canvas.height = h * dpr;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -196,17 +221,15 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
         call.x *= w / oldW;
         call.y *= h / oldH;
       }
-      const newSchool = spawnKoi(w, h, scale, read().population);
+      const newSchool = spawnKoi(w, h, scale, view.population);
       fish = newSchool.map((k) => {
         const existing = fish.find((f) => f.name === k.name);
         return existing ? { ...existing, length: k.length } : k;
       });
       if (call) investigate(call, false);
-    } else fish = spawnKoi(w, h, scale, read().population);
+    } else fish = spawnKoi(w, h, scale, view.population);
     changed = true;
   }
-  const observer = new ResizeObserver(resize);
-  observer.observe(host);
   resize();
   function ripple(x: number, y: number, size: number) {
     if (rings.length > 110) rings.shift();
@@ -231,8 +254,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     }
     changed = true;
   }
-  const release = attachGestures(canvas, {
-    active: () => !read().paused,
+  const gestures: Omit<TouchHandlers, "active"> = {
     press: (p) => touchWater(p, true),
     tap: (p, feed) => {
       if (!feed) {
@@ -245,9 +267,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
         );
         if (hit) {
           call = lead = undefined;
-          window.dispatchEvent(
-            new CustomEvent("pick-koi", { detail: hit.name }),
-          );
+          send({ type: "pick", name: hit.name });
           selected = { name: hit.name, until: time + 3 };
           hit.startle = 0;
 
@@ -276,15 +296,15 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
       }
       changed = true;
     },
-  });
+  };
   const scatter = () =>
     interact(w * (0.32 + rand() * 0.36), h * (0.34 + rand() * 0.3), true);
-  host.addEventListener("feed", scatter);
+
   // One curious fish investigates a drifting leaf. Food and gestures take priority.
   let leaf: (Point & { guest: Koi; age: number; nibbled: boolean }) | undefined;
   let forage = 6;
   function move(dt: number) {
-    const activeForage = !reduce.matches && !read().rain;
+    const activeForage = !view.reduced && !view.rain;
     if (!activeForage) leaf = undefined;
     else if (leaf) {
       leaf.age += dt;
@@ -304,14 +324,14 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
         y: Math.min(h * 0.86, Math.max(h * 0.14, y)),
       };
     }
-    shoals.move(read().schools, time, dt, fish, disturbance);
+    shoals.move(view.schools, time, dt, fish, disturbance);
     if (call && call.until < time) call = undefined;
     if (lead && lead.until < time) lead = undefined;
     if (disturbance && disturbance.until < time) disturbance = undefined;
     if (selected && selected.until < time) selected = undefined;
     for (const koi of fish) {
       if (
-        !reduce.matches &&
+        !view.reduced &&
         koi.startle <= 0 &&
         koi.depth < 0.085 &&
         koi.eaten === 0 &&
@@ -402,7 +422,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
       food[i].age += dt;
       if (food[i].age > 18) food.splice(i, 1);
     }
-    if (!reduce.matches && wetness > 0 && rand() < dt * wetness * 24) {
+    if (!view.reduced && wetness > 0 && rand() < dt * wetness * 24) {
       const x = rand() * w,
         y = rand() * h,
         size = 12 + rand() ** 2 * 43;
@@ -467,7 +487,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     c.restore();
   }
   function draw() {
-    const { period } = read();
+    const { period } = view;
     const night = period === "Cozy night";
     if (sky) sky.drawBed(c, time, wetness);
     else c.drawImage(bed, 0, 0);
@@ -498,14 +518,14 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
       c.restore();
     }
     c.restore();
-    const { clarity, season } = read().climate;
+    const { clarity, season } = view.climate;
     c.fillStyle = ["#3f918b", "#17526c", "#695b33", "#829bae"][season];
     c.globalAlpha = (1 - clarity) * 0.79;
     c.fillRect(0, 0, w, h);
     c.globalAlpha = 1;
     const byDepth = [...fish].sort((a, b) => b.depth - a.depth);
     for (const koi of byDepth) paintKoi(c, koi, true, !!sky);
-    shoals.paint(c, read().schools);
+    shoals.paint(c, view.schools);
     for (const koi of byDepth) paintKoi(c, koi);
     if (clarity < 0.85) {
       c.fillStyle = "#144d58";
@@ -622,7 +642,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     }
     if (period === "Morning light")
       drawGlow(c, w * 0.74, 0, w * 0.72, "#fffab345");
-    if (!night && !reduce.matches) {
+    if (!night && !view.reduced) {
       // Several soft lobes pass together, briefly dimming fish and banks.
       const pass = (time + 12) % 68;
       if (pass < 42) {
@@ -657,7 +677,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
       }
       c.globalAlpha = 1;
     }
-    if (!night && !sky && !reduce.matches && wetness < 1) dragonfly();
+    if (!night && !sky && !view.reduced && wetness < 1) dragonfly();
     for (const ring of rings) {
       const radius = ring.size * (0.09 + ring.age) * scale;
       c.lineWidth = 1.45;
@@ -685,7 +705,7 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
     c.save();
     c.globalAlpha = Math.min(1, (selected.until - time) * 3);
     c.font = "500 14px Segoe UI, sans-serif";
-    const label = read().climate.aliases[koi.name] || koi.name;
+    const label = view.climate.aliases[koi.name] || koi.name;
     const width = Math.min(w - 8, c.measureText(label).width + 28);
     const x = Math.max(width / 2 + 3, Math.min(w - width / 2 - 3, mid.x));
     c.fillStyle = "#082f36eb";
@@ -708,16 +728,16 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
       return;
     }
     frame = requestAnimationFrame(render);
-    if (document.hidden || now - last < 32) return;
-    const { rain, period, paused } = read();
-    if (fish.length !== read().population) {
-      const count = read().population;
+    if (!w || !h || now - last < 32) return;
+    const { rain, period, paused } = view;
+    if (fish.length !== view.population) {
+      const count = view.population;
       if (count < fish.length) fish.length = count;
       else fish.push(...spawnKoi(w, h, scale, count).slice(fish.length));
       changed = true;
     }
-    if (banks !== read().banks) {
-      banks = read().banks;
+    if (banks !== view.banks) {
+      banks = view.banks;
       paintScene();
       changed = true;
     }
@@ -725,14 +745,18 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
       period +
       rain +
       paused +
-      read().schools +
+      view.schools +
       ":" +
-      read().climate.clarity +
+      view.climate.clarity +
       ":" +
-      read().climate.season;
+      view.climate.season +
+      ":" +
+      view.climate.live +
+      ":" +
+      view.climate.snow;
     const still =
       paused ||
-      (reduce.matches &&
+      (view.reduced &&
         !food.length &&
         !call &&
         !lead &&
@@ -743,12 +767,12 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
       last = now;
       return;
     }
-    const dt = Math.min(0.08, (now - last) / 1000) * read().climate.speed;
+    const dt = Math.min(0.08, (now - last) / 1000) * view.climate.speed;
     last = now;
     previous = key;
     changed = false;
     wetness =
-      paused || reduce.matches
+      paused || view.reduced
         ? Number(rain)
         : Math.max(0, Math.min(1, wetness + dt * (rain ? 0.51 : -0.32)));
     if (!still) {
@@ -756,33 +780,43 @@ export function buildPond(host: HTMLElement, read: () => PondState) {
       move(dt);
       wake.advance(dt);
     }
-    if (reduce.matches) wake.clear();
+    if (view.reduced) wake.clear();
     draw();
+    particles(c, w, h, time, { ...view.climate, rain }, "pond");
     showName();
   }
   render(performance.now());
+  send({ type: "ready" });
   return {
-    setActive(next: boolean) {
-      if (next === active) return;
-      active = next;
-      if (!active) {
-        wake.clear();
-        cancelAnimationFrame(frame);
-        frame = 0;
-        return;
+    input(event: PondInput) {
+      switch (event.type) {
+        case "feed":
+          return scatter();
+        case "press":
+          return gestures.press(event.point);
+        case "tap":
+        case "drag":
+          return gestures[event.type](event.point, event.flag);
+        case "state":
+          view = event.view;
       }
-      last = performance.now() - 32;
-      changed = true;
+      if (active !== view.active) {
+        active = view.active;
+        if (!active) {
+          wake.clear();
+          cancelAnimationFrame(frame);
+          frame = 0;
+          return;
+        }
+        last = performance.now() - 32;
+        changed = true;
+        frame = requestAnimationFrame(render);
+      }
       resize();
-      if (!frame) frame = requestAnimationFrame(render);
     },
     dispose() {
       active = false;
-      release();
-      observer.disconnect();
       cancelAnimationFrame(frame);
-      host.removeEventListener("feed", scatter);
-      canvas.remove();
     },
   };
 }

@@ -942,6 +942,14 @@ button.clock-face:active {
   }
 }
 @media (max-width: 700px) {
+  /* Avoid blurring a moving canvas underneath every control on phones. */
+  .glass {
+    backdrop-filter: none;
+    background: color-mix(in srgb, var(--glass) 68%, var(--panel));
+  }
+  .brand svg {
+    filter: none;
+  }
   header {
     left: 12px;
     right: 12px;

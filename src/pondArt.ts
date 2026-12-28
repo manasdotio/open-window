@@ -8,6 +8,11 @@ export function seeded(seed: number) {
 }
 type Brush = CanvasRenderingContext2D;
 export function layer(w: number, h: number) {
+  if (typeof document === "undefined") {
+    return new OffscreenCanvas(Math.ceil(w), Math.ceil(h)).getContext(
+      "2d",
+    ) as unknown as Brush;
+  }
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(w);
   canvas.height = Math.ceil(h);

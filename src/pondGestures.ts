@@ -1,6 +1,6 @@
 ﻿import type { Point } from "./koi";
 
-type TouchHandlers = {
+export type TouchHandlers = {
   press: (p: Point) => void;
   tap: (p: Point, feed: boolean) => void;
   drag: (p: Point, quick: boolean) => void;

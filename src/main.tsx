@@ -6,7 +6,7 @@ import { Focus, ClockFace } from "./Focus";
 import { type Shortcut } from "./useHud";
 import { Logo } from "./Logo";
 import { useEffect, useRef, useState } from "react";
-import { buildGarden, type GardenSession } from "./garden";
+import type { buildGarden, GardenSession } from "./garden";
 import { createRoot } from "react-dom/client";
 import {
   Droplets,
@@ -147,7 +147,7 @@ function App() {
     1,
   );
   const [banks, setBanks] = usePreference("banks", 2, 3);
-  const [tab, setTab] = useState<"settings" | "spaces" | "focus">("settings");
+  const [tab, setTab] = useState<"settings" | "spaces" | "focus">();
   const [scene, setScene] = useState<SceneName>(() => {
     const value = storage("scene");
     if (isVisibleScene(value)) return value;
@@ -188,16 +188,26 @@ function App() {
   const [canUndo, setCanUndo] = useState(false);
   useEffect(() => {
     if (!gardenVisited) return;
-    const api = buildGarden(
-      gardenHost.current!,
-      session.current,
-      setCanUndo,
-      sand,
-    );
-    gardenApi.current = api;
-    dismissSplash();
+    let disposed = false;
+    void import("./garden")
+      .then(({ buildGarden }) => {
+        if (disposed) return;
+        gardenApi.current = buildGarden(
+          gardenHost.current!,
+          session.current,
+          setCanUndo,
+          sand,
+        );
+        dismissSplash();
+      })
+      .catch(() => {
+        if (disposed) return;
+        dismissSplash();
+        setNotice("Unable to load Garden. Try reloading the page.");
+      });
     return () => {
-      api.dispose();
+      disposed = true;
+      gardenApi.current?.dispose();
       gardenApi.current = null;
     };
   }, [gardenVisited, sand]);
@@ -399,7 +409,10 @@ function App() {
           kind="pond"
           onReady={dismissSplash}
           active={pond}
-          onUnavailable={() => {}}
+          onUnavailable={() => {
+            dismissSplash();
+            setNotice("Unable to load Koi Pond. Try reloading the page.");
+          }}
           climate={climate}
           schools={schools}
           population={population}
@@ -505,7 +518,7 @@ function App() {
         />
       )}
       {extra && <CanvasWorld key={scene} {...env} />}
-      <Atmosphere {...env} />
+      {!pond && <Atmosphere {...env} />}
       {garden && !!(tree & 2) && <Tree growth={timer.growth} season={season} />}
       {clock && <ClockFace now={timer.now} close={() => setClock(false)} />}
       <header>
@@ -568,7 +581,7 @@ function App() {
           </div>
         </div>
         <div className="settings-body" key={tab}>
-          {tab === "focus" ? (
+          {!tab ? null : tab === "focus" ? (
             <Focus
               timer={timer}
               season={season}

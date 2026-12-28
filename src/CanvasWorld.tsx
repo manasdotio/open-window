@@ -1,3 +1,4 @@
+import { seasonalParticles } from "./particles";
 import { useEffect, useRef } from "react";
 import { terrarium, bonsai } from "./plants";
 import {
@@ -7,7 +8,6 @@ import {
   type Options,
   type Factory,
   type World,
-  type Brush,
 } from "./landscape";
 import { scenes, type SceneName } from "./preferences";
 const worlds = {
@@ -140,34 +140,6 @@ export function Tree({ growth, season }: { growth: number; season: number }) {
   );
 }
 
-function maple(c: Brush) {
-  c.beginPath();
-  c.moveTo(0, 10);
-  for (let i = -3; i <= 3; i++) {
-    const a = i * 0.67,
-      r = 17 - Math.abs(i) * 2;
-    for (const [off, len] of [
-      [-0.32, 6],
-      [-0.22, r * 0.74],
-      [-0.13, r * 0.64],
-      [0, r],
-      [0.13, r * 0.64],
-      [0.22, r * 0.74],
-      [0.32, 6],
-    ]) {
-      c.lineTo(Math.sin(a + off) * len, -Math.cos(a + off) * len);
-    }
-  }
-  c.closePath();
-  c.fill();
-  c.strokeStyle = "#58250e88";
-  c.lineWidth = 0.8;
-  c.beginPath();
-  c.moveTo(0, 13);
-  c.lineTo(0, -12);
-  c.stroke();
-}
-
 export function Atmosphere({
   scene,
   season,
@@ -197,12 +169,7 @@ export function Atmosphere({
       w = 0,
       h = 0,
       shadow: HTMLCanvasElement;
-    const flecks = Array.from({ length: 130 }, () => ({
-      x: rand(),
-      y: rand(),
-      v: 0.54 + rand(),
-      p: rand() * 6.28,
-    }));
+    const particles = seasonalParticles(rand);
     function resize() {
       if (w === el.clientWidth && h === el.clientHeight) return;
       w = el.width = el.clientWidth;
@@ -268,44 +235,7 @@ export function Atmosphere({
         );
         c.restore();
       }
-      const snowing = snow || (season === 3 && !live && !rain);
-      const count = snowing
-        ? 110
-        : season === 3
-          ? 0
-          : garden
-            ? 14
-            : season === 0
-              ? 15
-              : season === 2
-                ? 10
-                : 4;
-      for (let i = 0; i < count; i++) {
-        const f = flecks[i],
-          u = (f.y + t * f.v * 0.043) % 1;
-        c.save();
-        c.translate(f.x * w + Math.sin(t * 0.5 + f.p) * 31, u * (h + 50) - 25);
-        c.rotate(f.p + t * f.v * 0.71);
-        c.globalAlpha = Math.sin(Math.PI * u) * 0.8;
-        if (snowing) oval(c, 0, 0, 2 * f.v, 2 * f.v, "white");
-        else if (season === 2 || garden) {
-          c.scale(0.7 * f.v, 0.74 * Math.cos(t + f.p));
-          c.fillStyle =
-            season === 2 ? "#b4481d" : season === 0 ? "#c67955" : "#70924a";
-          maple(c);
-        } else oval(c, 0, 0, 4, 2, season === 0 ? "#ffc3da" : "#f7f295");
-        c.restore();
-      }
-      if (rain && (scene === "ocean" || garden)) {
-        c.strokeStyle = "#def7ff99";
-        c.beginPath();
-        for (const f of flecks) {
-          const y = ((f.y + t * f.v) % 1) * h;
-          c.moveTo(w * f.x, y);
-          c.lineTo(w * f.x - 3, y + 16);
-        }
-        c.stroke();
-      }
+      particles(c, w, h, t, { season, snow, rain, live }, scene);
     }
     if (interior) return;
     const observer = new ResizeObserver(resize);

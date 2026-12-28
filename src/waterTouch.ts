@@ -75,12 +75,15 @@ export const waveShader = `
 // A single offscreen pass is shared by the two Canvas scenes. Only the
 // submerged artwork is sampled. The banks and on-screen labels stay still.
 function createLens() {
-  const canvas = document.createElement("canvas");
+  const canvas =
+    typeof document === "undefined"
+      ? new OffscreenCanvas(1, 1)
+      : document.createElement("canvas");
   const gl = canvas.getContext("webgl2", {
     alpha: false,
     antialias: false,
     depth: false,
-  });
+  }) as WebGL2RenderingContext | null;
   if (!gl) return null;
   const program = gl.createProgram()!;
   function compile(type: number, code: string) {
