@@ -44,7 +44,7 @@ const defaults = {
   surf: 60,
   rain: 65,
   stream: 65,
-  birds: 32,
+  birds: 40,
   wind: 38,
   thunder: 42,
   vinyl: 63,
@@ -53,7 +53,11 @@ export type Mix = Partial<Record<Sound, number>>;
 
 export function useMixer(scene: SceneName, notify: (message: string) => void) {
   const [mix, setMix] = useState<Mix>({});
-  const [muted, setMuted] = useState(() => initialMute(scene));
+  // An empty cabin mix needs a gesture to start the weather sound, even
+  // if the previous session ended with the speaker on.
+  const [muted, setMuted] = useState(
+    () => scene === "cabin" || initialMute(scene),
+  );
   const requests = useRef(new Map<Sound, number>());
   function initialMute(name: SceneName) {
     return name === "garden"
@@ -97,7 +101,8 @@ export function useMixer(scene: SceneName, notify: (message: string) => void) {
   function switchMix(
     name: SceneName,
     next: Mix = {},
-    silent = initialMute(name),
+    silent = (name === "cabin" && !Object.values(next).some(Boolean)) ||
+      initialMute(name),
   ) {
     for (const key of sounds) {
       stop(key);
@@ -110,14 +115,14 @@ export function useMixer(scene: SceneName, notify: (message: string) => void) {
     setMix(next);
     setMuted(silent);
   }
-  function toggleMute() {
+  function toggleMute(cabinRain = false) {
     if (muted && scene !== "garden" && !Object.values(mix).some(Boolean)) {
       toggle(
         scene === "ocean"
           ? "surf"
           : scene === "fireplace"
             ? "hearth"
-            : scene === "window"
+            : scene === "window" || (scene === "cabin" && cabinRain)
               ? "rain"
               : scene === "cabin" || scene === "stars"
                 ? "wind"
@@ -138,6 +143,7 @@ export function useMixer(scene: SceneName, notify: (message: string) => void) {
     const onSleep = () => {
       if (Date.now() < sleep) return;
       sounds.forEach(stop);
+      window.dispatchEvent(new Event("ambience-sleep"));
       setMix({});
       sleepFor(0);
       notify("Sleep timer ended. Ambient sounds stopped.");
@@ -158,9 +164,13 @@ export function useMixer(scene: SceneName, notify: (message: string) => void) {
 export function Mixer({
   scene,
   audio,
+  cabinRain,
+  onRainStart,
 }: {
   scene: SceneName;
   audio: ReturnType<typeof useMixer>;
+  cabinRain?: boolean;
+  onRainStart?: () => void;
 }) {
   return (
     <div
@@ -184,7 +194,7 @@ export function Mixer({
         if (key === "vinyl" && scene !== "cabin") return null;
         if (
           (key === "surf" && scene !== "ocean") ||
-          (key === "hearth" && scene !== "fireplace")
+          (key === "hearth" && scene !== "fireplace" && scene !== "cabin")
         )
           return null;
         const Icon = icons[key],
@@ -196,7 +206,10 @@ export function Mixer({
             <button
               title={value ? "Turn off " + label : "Turn on " + label}
               aria-pressed={!!value}
-              onClick={() => audio.toggle(key)}
+              onClick={() => {
+                if (key === "rain" && !value) onRainStart?.();
+                audio.toggle(key);
+              }}
             >
               <Icon />
               {label}
@@ -208,7 +221,11 @@ export function Mixer({
               max="100"
               value={value}
               aria-valuetext={value + "%"}
-              onChange={(e) => audio.level(key, e.target.valueAsNumber)}
+              onChange={(e) => {
+                const next = e.target.valueAsNumber;
+                if (key === "rain" && !value && next) onRainStart?.();
+                audio.level(key, next);
+              }}
             />
             <output>{value}%</output>
           </div>
@@ -236,7 +253,7 @@ export function Mixer({
           ))}
         </select>
       </label>
-      <button className="master" onClick={audio.toggleMute}>
+      <button className="master" onClick={() => audio.toggleMute(cabinRain)}>
         {audio.muted ? <VolumeX /> : <Volume2 />}
         {audio.muted ? "Turn sound on" : "Mute ambience"}
       </button>

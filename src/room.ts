@@ -1,10 +1,14 @@
+import { createCabinRain } from "./cabinRain";
 import { createCabinView } from "./cabinView";
-import { clockDial, journalPage, mugGlaze, postcard } from "./cabinArt";
+import { clockDial, journalPage, mugGlaze, plaid, postcard } from "./cabinArt";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
+import type { CabinObjects, CabinAction } from "./Cabin";
+
 export type Key = "rain" | "lamp" | "vinyl" | "timer";
 export type RoomState = {
+  cabin?: CabinObjects;
   climate: import("./preferences").Climate;
   rain: boolean;
   lamp: boolean;
@@ -37,6 +41,7 @@ function paintTexture(
 
 export function buildRoom(host: HTMLElement, read: () => RoomState) {
   const scene = new T.Scene();
+  const interactions = new Map<T.Object3D, CabinAction>();
   const camera = new T.PerspectiveCamera(45, 1, 0.06, 85);
   const renderer = new T.WebGLRenderer({
     antialias: true,
@@ -110,6 +115,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       if (tint) batch.setColorAt(i, color.set(tint));
     }
     root.add(batch);
+    return batch;
   }
   function box(
     root: T.Object3D,
@@ -324,111 +330,34 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     2.2,
     1.1,
   );
-  add(scene, new T.PointLight("#ffad60", 4.6, 6, 1.5), -2.75, 2.72, 0.24);
+  const shelfLight = add(
+    scene,
+    new T.PointLight("#ffad60", 4.6, 6, 1.5),
+    -2.75,
+    2.72,
+    0.24,
+  );
   const lampLight = add(
     scene,
     new T.SpotLight("#ffb44e", 5, 5, 1.02, 0.72, 1.65),
-    -1.54,
-    1.13,
-    0.15,
+    -1.49,
+    1.08,
+    0.16,
   );
-  lampLight.target = add(scene, new T.Object3D(), -1.1, 0, 0.42);
+  lampLight.target = add(scene, new T.Object3D(), -1.15, 0, 0.79);
   lampLight.castShadow = true;
   lampLight.shadow.mapSize.set(512, 512);
   lampLight.shadow.bias = -0.0003;
   lampLight.shadow.normalBias = 0.006;
-  const updateView = createCabinView(scene, rand);
+  const outside = new T.Scene();
+  scene.add(outside);
+  const updateView = createCabinView(outside, rand, gradient);
+  const glass = createCabinRain(scene, outside, rand);
   let weather = Number(read().rain);
-  const outside = group(scene);
-  for (let i = 0; i < 13; i++) {
-    const x = (i - 6) * 1.89,
-      y = -1.31 + rand(i + 11) * 0.54;
-    box(outside, x, y, -6.9, 1.05, 1.5, 1, flat("#374451"));
-    cylinder(
-      outside,
-      x,
-      y + 0.97,
-      -6.9,
-      0.02,
-      0.64,
-      flat("#4b3e49"),
-      1.12,
-      4,
-    ).rotation.y = 0.785;
-    box(outside, x, y + 0.704, -6.9, 1.57, 0.078, 1.57, flat("#26283b"));
-    box(outside, x, y + 0.033, -6.37, 0.18, 0.55, 0.062, flat("#232d43"));
-    box(outside, x + 0.32, y + 1.18, -6.94, 0.11, 0.45, 0.12, flat("#3b3944"));
-    for (let j = -1; j <= 1; j += 2) {
-      box(
-        outside,
-        x + j * 0.21,
-        y + 0.46,
-        -6.35,
-        0.17,
-        0.24,
-        0.04,
-        flat("#ffd78c"),
-      );
-      box(
-        outside,
-        x + j * 0.21,
-        y + 0.46,
-        -6.32,
-        0.018,
-        0.24,
-        0.02,
-        flat("#674555"),
-      );
-      box(
-        outside,
-        x + j * 0.21,
-        y + 0.48,
-        -6.315,
-        0.17,
-        0.018,
-        0.02,
-        flat("#674555"),
-      );
-      glow(outside, x + j * 0.21, y + 0.46, -6.3, 0.77, 0.67);
-    }
-  }
-
-  const saplings = new T.InstancedMesh(
-    new T.ConeGeometry(1, 1, 10),
-    flat("#1d2637"),
-    135,
-  );
-  const pose = new T.Object3D();
-  for (let i = 0; i < 45; i++) {
-    const x = (i - 22) * 0.315;
-    const height = 0.36 + rand(i + 64) * 0.86;
-    for (let j = 0; j < 3; j++) {
-      pose.position.set(x, -1.65 + height * 0.83 - j * 0.24, -4.8 + rand(i));
-      pose.scale.set(0.17 + j * 0.061, 0.55, 0.17 + j * 0.061);
-      pose.updateMatrix();
-      saplings.setMatrixAt(i * 3 + j, pose.matrix);
-    }
-  }
-  outside.add(saplings);
-  outside.traverse((node) => (node.castShadow = false));
-  const rain = group(scene);
-  const drops = new T.InstancedMesh(
-    sphere,
-    new T.MeshBasicMaterial({
-      color: "#d8f2ff",
-      transparent: true,
-      opacity: 0.57,
-      depthWrite: false,
-    }),
-    184,
-  );
-  rain.add(drops);
-  drops.frustumCulled = false;
-  const droplet = new T.Object3D();
   // Walls, deep casings, windowsill and work surface.
   for (const side of [-1, 1]) {
     box(scene, side * 3.32, 1, -1.58, 2.24, 7, 0.25, wall);
-    box(scene, side * 4.32, 1, 1.9, 0.26, 7, 7.1, wall);
+    box(scene, side * 4.32, 1, 2.9, 0.26, 7, 9.1, wall);
     box(scene, side * 2.24, 1.96, -1.36, 0.15, 3.38, 0.29, walnut, 0.015);
     box(scene, side * 2.13, 1.96, -1.35, 0.06, 3.26, 0.12, honey);
     box(scene, side * 0.86, 1.96, -1.38, 0.058, 3.28, 0.12, walnut);
@@ -455,9 +384,15 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   box(scene, 0, 4.34, -1.58, 4.4, 1.5, 0.25, wall);
   box(scene, 0, 3.59, -1.34, 4.66, 0.17, 0.3, walnut);
   box(scene, 0, 2.56, -1.36, 4.39, 0.065, 0.13, walnut);
+  const sash = group(scene, 0, 0.48, -1.29);
+  box(sash, 0, 0, 0, 1.67, 0.053, 0.063, walnut);
+  box(sash, 0, 0.038, 0.042, 0.23, 0.032, 0.055, brass, 0.009);
+  interactions.set(sash, "window");
   box(scene, 0, 0.38, -1.23, 4.79, 0.14, 0.62, honey, 0.034);
   box(scene, 0, 0.25, -1.36, 4.55, 0.18, 0.23, walnut);
-  box(scene, 0, -1.55, 0, 10, 0.14, 13, dark);
+  box(scene, 0, 4.45, 2.9, 8.5, 0.16, 9.1, dark);
+  box(scene, 0, 4.22, -1.24, 8.5, 0.32, 0.38, walnut);
+  box(scene, 0, -1.55, 2.95, 8.5, 0.14, 9.1, dark);
   for (let i = 0; i < 6; i++)
     box(
       scene,
@@ -499,12 +434,26 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       part.position.set(p.x, p.y - 0.04, p.z);
     },
   );
-  instances(scene, sphere, flat("#fff0b1"), sockets.length, (part, i) => {
-    const p = sockets[i];
-    part.position.set(p.x, p.y - 0.12, p.z);
-    part.scale.set(0.043, 0.064, 0.043);
-    bulbs.push(glow(scene, p.x, p.y - 0.12, p.z + 0.035, 0.42, 0.8));
-  });
+  const bulbGlass = flat("#fff0b1");
+  const stringLights = instances(
+    scene,
+    sphere,
+    bulbGlass,
+    sockets.length,
+    (part, i) => {
+      const p = sockets[i];
+      part.position.set(p.x, p.y - 0.12, p.z);
+      part.scale.set(0.043, 0.064, 0.043);
+      bulbs.push(glow(scene, p.x, p.y - 0.12, p.z + 0.035, 0.42, 0.8));
+    },
+  );
+  interactions.set(stringLights, "lights");
+  const haloColors = ["#ffad48", "#ff7198", "#67ffcf", "#ae8cff"].map(
+    (c) => new T.Color(c),
+  );
+  const glassColors = ["#fff5be", "#ffd2de", "#beffef", "#eaddff"].map(
+    (c) => new T.Color(c),
+  );
   function books(x: number, y: number, z: number, count: number) {
     const colors = [
       "#8a4141",
@@ -518,6 +467,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       const w = 0.09 + rand(i + x) * 0.08,
         h = 0.35 + rand(i + 12) * 0.24;
       const book = group(scene, x + w / 2, y, z);
+      interactions.set(book, "books");
       if (i === count - 1) book.rotation.z = -0.18;
       box(book, 0, h / 2, 0, w, h, 0.27, colors[i % 6], 0.01);
       for (const ty of [0.06, h - 0.07, h - 0.095])
@@ -555,7 +505,57 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   }
   plant(1.66, 0.45, -1.14, 0.75);
   plant(-1.78, 0.45, -1.18, 0.56);
-  plant(3.26, 0, 0.26, 1.45);
+  plant(3.48, 0, 0.26, 1.15);
+  // A compact cast iron fireplace under the right bookshelf.
+  const stove = group(scene, 2.65, 0, -0.61);
+  stove.rotation.y = -0.23;
+  interactions.set(stove, "stove");
+  shadow(stove, 0, 0, 0, 1.26, 0.77);
+  box(stove, 0, 0.415, 0, 1, 0.79, 0.46, ink, 0.065);
+  box(stove, 0, 0.426, 0.235, 0.87, 0.606, 0.025, brass, 0.021);
+  box(stove, 0, 0.426, 0.258, 0.824, 0.566, 0.025, flat("#170e11"), 0.01);
+  box(stove, 0, 0.81, 0, 1.08, 0.061, 0.52, dark, 0.019);
+  for (const side of [-1, 1])
+    rod(
+      stove,
+      [-0.32, 0.19 + side * 0.045, 0.306],
+      [0.32, 0.19 - side * 0.045, 0.306],
+      0.049,
+      walnut,
+    );
+  const embers = group(stove);
+  const tongue = new T.Shape();
+  tongue.moveTo(-0.07, 0);
+  tongue.bezierCurveTo(-0.115, 0.4, 0.024, 0.6, -0.016, 1);
+  tongue.bezierCurveTo(0.088, 0.6, 0.052, 0.47, 0.074, 0.57);
+  tongue.quadraticCurveTo(0.104, 0.25, 0.066, 0);
+  const flameShape = new T.ShapeGeometry(tongue);
+  const blaze = Array.from({ length: 11 }, (_, i) => {
+    const paint = flat(i >= 6 ? "#ffce57" : i % 2 ? "#f47a28" : "#e45319");
+    paint.side = T.DoubleSide;
+    const f = mesh(
+      embers,
+      flameShape,
+      paint,
+      ((i % 6) - 2.5) * 0.117 + (i >= 6 ? 0.06 : 0),
+      0.204,
+      0.281 + i * 0.003,
+    );
+    f.castShadow = false;
+    f.scale.x = i % 2 ? -1 : 1;
+    return f;
+  });
+  for (const x of [-0.33, -0.22, -0.11, 0, 0.11, 0.22, 0.33])
+    rod(stove, [x, 0.14, 0.37], [x, 0.257, 0.37], 0.009, ink);
+  rod(stove, [-0.37, 0.25, 0.37], [0.37, 0.25, 0.37], 0.014, ink);
+  glow(embers, 0, 0.39, 0.37, 1.36, 0.55);
+  const firelight = add(
+    embers,
+    new T.PointLight("#ff882a", 1, 2.6, 1.4),
+    0,
+    0.53,
+    0.52,
+  );
   plant(3.74, 1.96, -1.08, 0.56);
   plant(-3.24, 0, 0.3, 1.15);
   // Heart-shaped leaves grow on alternating sides of the stems.
@@ -617,6 +617,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     color: string,
   ) {
     const b = group(scene, x, y, z);
+    interactions.set(b, "books");
     b.rotation.y = angle;
     box(b, 0, 0.053, 0, 0.662, 0.085, 0.418, "#e4c39d", 0.006);
     box(b, 0, 0.056, 0.214, 0.691, 0.117, 0.032, color, 0.014);
@@ -642,6 +643,18 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     rod(pot, [x, h, z], [x * 1.03, h + 0.026, z], 0.019, brass);
   }
   // Small prints on the boards, and a pair of postcards on the side wall.
+  const photoMaterial = artwork(360, 394, (c) => postcard(c, 1, rand));
+  let currentPhoto = "";
+  const image = new Image();
+  image.onload = () => {
+    if (!currentPhoto) return;
+    const ctx = (photoMaterial.map!.image as HTMLCanvasElement).getContext(
+      "2d",
+    )!;
+    ctx.drawImage(image, 0, 0, 360, 394);
+    photoMaterial.map!.needsUpdate = true;
+    previousStill = "";
+  };
   for (const [x, y, z, rot, style] of [
     [-2.54, 1.34, -1.36, 0.09, 1],
     [2.92, 0.595, -1.275, -0.08, 0],
@@ -649,6 +662,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     [4.095, 1.62, -0.22, -0.08, 1],
   ]) {
     const print = group(scene, x, y, z);
+    interactions.set(print, "photo");
     const size = Math.abs(x) > 4 ? 0.76 : 0.37;
     print.rotation.order = "YXZ";
     print.rotation.y = Math.abs(x) > 4 ? (-Math.sign(x) * Math.PI) / 2 : 0;
@@ -656,7 +670,9 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     mesh(
       print,
       new T.PlaneGeometry(size, size * 1.095),
-      artwork(360, 394, (c) => postcard(c, style, rand)),
+      style === 1
+        ? photoMaterial
+        : artwork(360, 394, (c) => postcard(c, style, rand)),
     );
     box(
       print,
@@ -749,6 +765,41 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
 
   const player = objects.vinyl;
   player.rotation.y = -0.17;
+  // Project the two ends of the rear hinge, keeping provider controls at
+  // native pixel density while the camera moves around the turntable.
+  const leftHinge = new T.Vector3(),
+    rightHinge = new T.Vector3();
+  function placeDisplay(lid: HTMLDivElement) {
+    player.updateWorldMatrix(true, false);
+    for (const end of [leftHinge, rightHinge]) {
+      end
+        .set(end === leftHinge ? -0.735 : 0.735, 0.335, -0.561)
+        .applyMatrix4(player.matrixWorld)
+        .project(camera);
+      end.x = ((1 + end.x) * viewport.x) / 2;
+      end.y = ((1 - end.y) * viewport.y) / 2;
+    }
+    const dx = rightHinge.x - leftHinge.x,
+      dy = rightHinge.y - leftHinge.y;
+    const width = clamp(
+      Math.hypot(dx, dy),
+      244,
+      Math.min(viewport.x - 22, 480),
+    );
+    const x = (leftHinge.x + rightHinge.x) / 2;
+    const y = (leftHinge.y + rightHinge.y) / 2;
+    lid.style.visibility =
+      leftHinge.z > 1 || rightHinge.z > 1 ? "hidden" : "visible";
+    lid.style.width = Math.round(width) + "px";
+    lid.style.transform =
+      "translate(" +
+      x +
+      "px," +
+      y +
+      "px) translate(-50%,-100%) rotate(" +
+      Math.atan2(dy, dx) +
+      "rad)";
+  }
   shadow(player, 0, 0, 0, 2, 1.65);
   for (const x of [-0.56, 0.56])
     for (const z of [-0.46, 0.46])
@@ -813,7 +864,25 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     0.415,
     0,
   ).rotation.x = Math.PI / 2;
-  cylinder(mug, 0, 0.419, 0, 0.162, 0.007, "#472817");
+  const kettle = group(mug, 0, 0.86, 0);
+  cylinder(kettle, 0.39, -0.064, 0, 0.129, 0.285, jade, 0.177);
+  cylinder(kettle, 0.39, 0.084, 0, 0.14, 0.028, brass);
+  ball(kettle, 0.39, 0.118, 0, 0.041, 0.034, 0.041, ink);
+  mesh(kettle, new T.TorusGeometry(0.105, 0.018, 8, 28), ink, 0.555, -0.04, 0);
+  curve(
+    kettle,
+    [
+      [0.26, -0.135, 0],
+      [0.15, -0.118, 0],
+      [0.065, -0.016, 0],
+      [0, 0, 0],
+    ],
+    0.026,
+    brass,
+  );
+  kettle.traverse((o) => (o.castShadow = false));
+  const pour = rod(mug, [0, 0.42, 0], [0, 0.86, 0], 0.019, "#703b20");
+  const coffeeSurface = cylinder(mug, 0, 0.419, 0, 0.162, 0.007, "#472817");
   mesh(mug, new T.TorusGeometry(0.121, 0.032, 10, 30), cream, 0.185, 0.24, 0);
   const steam = [0, 1, 2].map((i) => {
     const mat = new T.MeshBasicMaterial({
@@ -872,7 +941,17 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   const blanket = group(scene, -1.752, 0, 0.683);
   blanket.rotation.y = 0.17;
   shadow(blanket, 0, 0, 0, 2.15, 1.32);
-  box(blanket, 0, 0.059, 0, 1.37, 0.117, 0.946, "#974338", 0.058);
+  box(
+    blanket,
+    0,
+    0.059,
+    0,
+    1.37,
+    0.117,
+    0.946,
+    artwork(512, 352, plaid),
+    0.058,
+  );
   box(blanket, 0, 0.063, 0, 1.375, 0.012, 0.952, "#edb77a", 0.006);
   instances(blanket, rodShape, "#dda773", 24, (part, i) => {
     const x = -0.605 + 0.052 * i;
@@ -889,6 +968,9 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   cylinder(tree, 0, 0.08, 0, 0.245, 0.14, "#295354", 0.19);
   cylinder(tree, 0, 0.15, 0, 0.252, 0.028, "#b58a51");
   ball(tree, 0, 0.16, 0, 0.233, 0.044, 0.233, "#637544");
+  const spray = Array.from({ length: 12 }, () =>
+    ball(tree, 0, 0, 0, 0.012, 0.026, 0.012, flat("#a4def3")),
+  );
   const crown = group(tree, 0, 0.17, 0);
   const stems: Point[] = [
     [0, 0, 0],
@@ -929,6 +1011,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   const fur = "#d58448",
     stripe = "#a65933";
   const belly = ball(cat, -0.084, 0.21, 0, 0.518, 0.246, 0.332, fur);
+  ball(cat, 0.244, 0.168, 0.127, 0.16, 0.154, 0.164, fur);
   const head = group(cat, 0.285, 0.201, 0.121);
   head.rotation.z = -0.12;
   const paws: T.Object3D[] = [],
@@ -1091,31 +1174,45 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     renderer.setDrawingBufferSize(w, h, ratio);
     previousStill = "";
     camera.aspect = w / h;
-    camera.fov = camera.aspect < 1 ? 67 : 46;
+    // Keep the desk in frame on tablets without widening the view on desktop.
+    camera.fov = clamp(
+      T.MathUtils.radToDeg(2 * Math.atan(0.63 / camera.aspect)),
+      46,
+      67,
+    );
     camera.updateProjectionMatrix();
   }
+  const clamp = T.MathUtils.clamp;
   const resize = new ResizeObserver(layout);
   resize.observe(host);
   layout();
+  interactions.set(tree, "tree");
+  interactions.set(candle, "candle");
+  interactions.set(mug, "mug");
+  interactions.set(notebook, "note");
+  interactions.set(cat, "cat");
+  const targets = [...Object.values(objects), ...interactions.keys()];
   function hit(e: PointerEvent) {
     pointer.set(
       (e.clientX / host.clientWidth) * 2 - 1,
       1 - (e.clientY / host.clientHeight) * 2,
     );
     ray.setFromCamera(pointer, camera);
-    const first = ray
-      .intersectObjects(Object.values(objects), true)
-      .find(
-        (entry) =>
-          !(entry.object instanceof T.Sprite) &&
-          !(
-            entry.object instanceof T.Mesh &&
-            entry.object.material.map === gradient
-          ),
-      );
+    const first = ray.intersectObjects(targets, true).find(({ object }) => {
+      if (
+        object instanceof T.Sprite ||
+        (object instanceof T.Mesh && object.material.map === gradient)
+      )
+        return false;
+      for (let node: T.Object3D | null = object; node; node = node.parent)
+        if (!node.visible) return false;
+      return true;
+    });
     if (!first) return;
     let node = first.object;
     while (node.parent && node.parent !== scene) node = node.parent;
+    const action = interactions.get(node);
+    if (action) return action;
     return keys.find((key) => objects[key] === node);
   }
   canvas.onpointerdown = (e) => {
@@ -1128,7 +1225,6 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     startY = e.clientY;
     canvas.style.cursor = "grabbing";
   };
-  const clamp = T.MathUtils.clamp;
   canvas.onpointermove = (e) => {
     if (!dragging) {
       canvas.style.cursor = hit(e) ? "pointer" : "grab";
@@ -1159,7 +1255,16 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     dragging = touches.size > 0;
     if (!moved && !dragging) {
       const key = hit(e);
-      if (key) read().onToggle(key);
+      if (key === "cat") {
+        if (reduced.matches) stillAwake = !stillAwake;
+        else if (!awake) lastPet = time;
+      }
+      if (key) {
+        if (key === "rain") read().cabin?.act("window");
+        else if (key === "timer" || key === "vinyl" || key === "lamp")
+          read().onToggle(key);
+        else read().cabin?.act(key);
+      }
     }
     canvas.style.cursor = "grab";
   };
@@ -1168,23 +1273,53 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     touches.clear();
   };
   canvas.onwheel = (e) => {
+    if (!e.shiftKey) return;
     e.preventDefault();
-    radius = clamp(radius + e.deltaY * 0.0026, 2.65, 6.05);
+    radius = clamp(radius + (e.deltaY || e.deltaX) * 0.0026, 2.65, 6.05);
   };
   const centerObject = (event: Event) => {
-    if (camera.aspect >= 1 || reduced.matches) return;
     const key = (event as CustomEvent<Key>).detail;
-    yaw = { timer: 0.62, vinyl: -0.59, rain: 0, lamp: 0.46 }[key];
+    if (key === "rain") {
+      // The turntable close-up can leave the window almost entirely offscreen.
+      reset();
+      yaw = 0;
+      return;
+    }
+    if (key === "vinyl" && display) {
+      focusDeck();
+      return;
+    }
+    if (camera.aspect >= 1 || reduced.matches) return;
+    focused = false;
+    yaw = { timer: 0.62, vinyl: -0.33, lamp: 0.27 }[key];
     pitch = key === "timer" ? 0.11 : 0.24;
     radius = key === "timer" ? 4.32 : 4.65;
   };
   host.addEventListener("view-object", centerObject);
   const reset = () => {
+    focused = false;
     yaw = 0.126;
     pitch = 0.224;
     radius = 5.06;
   };
   host.addEventListener("center", reset);
+  let display: HTMLDivElement | null = null,
+    focused = false,
+    focusAmount = 0;
+  const displaySize = new T.Vector2();
+  function focusDeck() {
+    focused = true;
+    yaw = player.rotation.y;
+    pitch = 0.245;
+    const focalLength =
+      viewport.y / (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2)));
+    radius = clamp(
+      (focalLength * 1.48) / clamp(viewport.x * 0.27, 276, 425) - 0.55,
+      2.65,
+      5.06,
+    );
+    previousStill = "";
+  }
   const projected = new T.Vector3();
   let angle = yaw,
     tilt = pitch,
@@ -1194,7 +1329,19 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     last = -100,
     frame = 0,
     light = read().lamp ? 1 : 0;
+  let lastPet = -Infinity,
+    awake = false,
+    stillAwake = false;
   let previousLight = "";
+  let lastCoffee = 0,
+    lastWater = 0,
+    pourTime = -100,
+    waterTime = -100,
+    flashTime = -100;
+  const lightning = () => {
+    if (active && !reduced.matches) flashTime = performance.now();
+  };
+  window.addEventListener("thunder-roll", lightning);
   function animate(now: number) {
     if (!active) {
       frame = 0;
@@ -1204,7 +1351,30 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     if (document.hidden || now - last < (dragging ? 12 : 30)) return;
     const dt = Math.min(0.08, (now - last) / 1000);
     last = now;
-    const { period, lamp, vinyl, rain: wet, climate } = read();
+    const { period, lamp, vinyl, rain: wet, climate, cabin: o } = read();
+    if (!o) return;
+    if (display !== o.display.current || !displaySize.equals(viewport)) {
+      displaySize.copy(viewport);
+      display = o.display.current;
+      if (display) focusDeck();
+      else if (focused) reset();
+      previousStill = "";
+    }
+    const snow = o.snow;
+    if (o.photo !== currentPhoto) {
+      previousStill = "";
+      currentPhoto = o.photo;
+      if (currentPhoto.startsWith("data:image/jpeg;base64,"))
+        image.src = currentPhoto;
+      else {
+        const ctx = (photoMaterial.map!.image as HTMLCanvasElement).getContext(
+          "2d",
+        )!;
+        ctx.clearRect(0, 0, 360, 394);
+        postcard(ctx, 1, rand);
+        photoMaterial.map!.needsUpdate = true;
+      }
+    }
     const date = new Date();
     if (reduced.matches) {
       // The wall clock is the only animation left in reduced motion.
@@ -1220,6 +1390,15 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
         climate.growth,
         climate.tree,
         climate.season,
+        stillAwake,
+        o.open,
+        o.candle,
+        o.fire,
+        o.lights,
+        o.tint,
+        snow,
+        o.thunder,
+        o.rainIntensity,
       ].join(":");
       if (key === previousStill) return;
       previousStill = key;
@@ -1227,6 +1406,36 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       previousStill = "";
       time += dt * climate.speed;
     }
+    if (lastCoffee !== o.coffee) {
+      lastCoffee = o.coffee;
+      pourTime = time;
+    }
+    if (lastWater !== o.water) {
+      lastWater = o.water;
+      waterTime = time;
+    }
+    const pourProgress = reduced.matches
+      ? 1
+      : Math.min(1, (time - pourTime) / 1.45);
+    kettle.visible = pour.visible = pourProgress < 1;
+    const pouring = Math.sin(Math.PI * pourProgress);
+    kettle.scale.setScalar(Math.min(1, pouring * 3));
+    kettle.rotation.z = 0.95 * pouring;
+    pour.scale.x = pour.scale.z = 0.019 * Math.sin(Math.PI * pourProgress);
+    coffeeSurface.position.y = 0.419 - 0.012 * (1 - pourProgress);
+    spray.forEach((drop, i) => {
+      const f = (time - waterTime) * 1.35 - i * 0.07;
+      drop.visible = !reduced.matches && f >= 0 && f < 1;
+      if (drop.visible)
+        drop.position.set(
+          0.18 * Math.cos(i * 2.4),
+          0.81 - 0.62 * f * f,
+          0.14 * Math.sin(i * 2.4),
+        );
+    });
+    sash.position.y +=
+      ((o.open ? 1.74 : 0.48) - sash.position.y) *
+      (reduced.matches ? 1 : 1 - Math.exp(-dt * 6));
     const night = period === "Cozy night",
       evening = night || period === "Golden hour";
     const age = climate.growth / (climate.growth + 450);
@@ -1242,46 +1451,116 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     angle += (yaw - angle) * ease;
     tilt += (pitch - tilt) * ease;
     distance += (radius - distance) * ease;
+    focusAmount += (Number(focused) - focusAmount) * ease;
     const portrait = camera.aspect < 1;
-    const targetX = portrait ? clamp(-angle * 4.18, -2.51, 2.51) : 0;
-    const targetY = 0.94 - (5.06 - distance) * 0.225;
-    const viewDistance = distance + (portrait ? 0.74 : 0);
+    const compact = viewport.y < 480;
+    const deckX =
+      compact && !portrait
+        ? 1.35
+        : clamp(2.08 - Math.max(0, viewport.x - 670) * 0.0023, 0, 2.08);
+    const targetX = T.MathUtils.lerp(
+      portrait ? clamp(-angle * 6.5, -2.51, 2.51) : 0,
+      portrait
+        ? clamp(deckX - (angle - player.rotation.y) * 6.5, -2.51, 2.51)
+        : deckX,
+      focusAmount,
+    );
+    // Keep the hinge below the player controls, leaving space for the dock.
+    const deckHeight = compact
+      ? 0.96 + Math.max(0, 390 - viewport.y) * 0.0035
+      : viewport.x <= 820
+        ? 0.78
+        : 0.96;
+    const targetY = T.MathUtils.lerp(
+      0.94 - (5.06 - distance) * 0.225,
+      deckHeight,
+      focusAmount,
+    );
+    const viewDistance = distance + (portrait ? 0.74 * (1 - focusAmount) : 0);
     camera.position.set(
-      targetX + Math.sin(angle) * viewDistance * Math.cos(tilt),
-      targetY + Math.sin(tilt) * viewDistance,
+      clamp(
+        targetX + Math.sin(angle) * viewDistance * Math.cos(tilt),
+        -3.98,
+        3.98,
+      ),
+      Math.min(4.02, targetY + Math.sin(tilt) * viewDistance),
       Math.cos(angle) * viewDistance * Math.cos(tilt),
     );
     camera.lookAt(targetX, targetY, 0);
     camera.updateMatrixWorld();
+    if (display) placeDisplay(display);
     keys.forEach((key, i) => {
       projected.copy(anchors[key]).project(camera);
       pins[i].style.left = (projected.x + 1) * 50 + "%";
       pins[i].style.top = (1 - projected.y) * 50 + "%";
       pins[i].style.visibility =
-        projected.z > 1 || projected.z < 0 ? "hidden" : "";
+        projected.z > 1 || projected.z < 0 || (key === "vinyl" && display)
+          ? "hidden"
+          : "";
     });
     light += (Number(lamp) - light) * ease;
-    const lighting = period + wet + lamp;
+    const lighting = [
+      period,
+      wet,
+      lamp,
+      o.open,
+      climate.growth,
+      climate.tree,
+    ].join(":");
     if (lighting !== previousLight) {
       renderer.shadowMap.needsUpdate = true;
       previousLight = lighting;
     }
     weather = reduced.matches
       ? Number(wet)
-      : T.MathUtils.clamp(weather + dt * (wet ? 0.48 : -0.31), 0, 1);
-    updateView(time, period, weather);
-    hemisphere.intensity = (night ? 1.1 : 1.65) - light * 0.41;
-    sunlight.intensity =
-      T.MathUtils.lerp(night ? 0.72 : 2.2, 0.48, weather) - light * 0.32;
-    sunlight.color.set(night ? "#98bbff" : "#ffe3b5");
-    fill.intensity = (evening ? 4.6 : 5.9) - light * 1.2;
-    lampLight.intensity = 0.08 + light * 4.84;
+      : T.MathUtils.clamp(weather + dt * (wet ? 2.8 : -1.9), 0, 1);
+    const flash =
+      o.thunder && !reduced.matches
+        ? Math.exp(-Math.max(0, now - flashTime) / 320)
+        : 0;
+    updateView(
+      time,
+      period,
+      snow ? 0.64 : o.thunder ? Math.max(0.62, weather) : weather,
+      climate.season,
+      snow,
+      flash,
+      reduced.matches,
+    );
+    hemisphere.color.set(night ? "#9fbfff" : evening ? "#ffd3b9" : "#e7f1ff");
+    hemisphere.groundColor.set(night ? "#be8486" : "#ca8b76");
+    hemisphere.intensity = (night ? 1.32 : 1.79) - light * 0.29;
+    const fairy = o.lights / 80;
+    shelfLight.intensity = (night ? 2.85 : 3.85) * (0.45 + 0.55 * fairy);
+    bulbGlass.color
+      .set("#554039")
+      .lerp(glassColors[o.tint], Math.min(1, fairy));
+    shelfLight.color.copy(haloColors[o.tint]);
+    hemisphere.intensity += flash * 0.72;
+    embers.visible = o.fire;
+    firelight.intensity = 0.94 + 0.12 * Math.sin(time * 8.7);
+    blaze.forEach((f, i) => {
+      f.scale.y =
+        (i < 6 ? 0.31 : 0.18) +
+        0.083 * Math.sin(i * 10 + time * 6) +
+        0.044 * Math.sin(time * 12 + i);
+      f.rotation.z = 0.13 * Math.sin(time * 5 + i);
+    });
+    sunlight.intensity = T.MathUtils.lerp(
+      night ? 1.13 : evening ? 2.56 : 2.32,
+      0.42,
+      weather,
+    );
+    sunlight.color.set(night ? "#679dff" : evening ? "#ffab5b" : "#ffedcd");
+    fill.intensity = (night ? 2.78 : evening ? 4.6 : 5.7) - light * 0.92;
+    lampLight.intensity = light * 3.94;
     pool.material.opacity = 0.04 + light * 0.8;
     lit.color.set("#aa865a").lerp(warmBulb, light);
-    bulbs.forEach(
-      (bulb, i) =>
-        (bulb.material.opacity = 0.79 + 0.12 * Math.sin(i + time * 1.8)),
-    );
+    bulbs.forEach((bulb, i) => {
+      bulb.material.color.copy(haloColors[o.tint]);
+      bulb.material.opacity =
+        fairy * ((evening ? 0.76 : 0.42) + 0.07 * Math.sin(i + time * 1.8));
+    });
 
     for (let i = 0; i < dustCount; i++) {
       motes.setXYZ(
@@ -1293,6 +1572,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     }
     motes.needsUpdate = true;
     const flameMotion = Math.sin(time * 6.1) + 0.5 * Math.cos(time * 11.2);
+    flame.visible = flameHalo.visible = flicker.visible = o.candle;
     flame.scale.y = 0.066 + flameMotion * 0.008;
     flame.rotation.z = 0.11 * flameMotion;
     flameHalo.material.opacity = 0.86 + 0.077 * flameMotion;
@@ -1300,13 +1580,19 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     vines.forEach(
       (vine, index) => (vine.rotation.z = 0.026 * Math.sin(time * 0.8 + index)),
     );
-    const cycle = (time + 43) % 69;
-    const wake =
-      T.MathUtils.smoothstep(cycle, 52, 55) *
-      (1 - T.MathUtils.smoothstep(cycle, 62, 67));
-    const stretch =
-      Math.sin(Math.PI * T.MathUtils.smoothstep(cycle, 54, 60)) ** 2;
-    const blink = 1 - Math.max(0, Math.cos(3.1 * time)) ** 36;
+    const cycle =
+      (lastPet === -Infinity ? time + 43 : time - lastPet + 52) % 69;
+    const wake = reduced.matches
+      ? Number(stillAwake)
+      : T.MathUtils.smoothstep(cycle, 52, 53.1) *
+        (1 - T.MathUtils.smoothstep(cycle, 62, 67));
+    awake = wake > 0;
+    const stretch = reduced.matches
+      ? 0
+      : Math.sin(Math.PI * T.MathUtils.smoothstep(cycle, 54, 60)) ** 2;
+    const blink = reduced.matches
+      ? 1
+      : 1 - Math.max(0, Math.cos(3.1 * time)) ** 36;
     eyes.forEach((eye) => {
       eye.visible = wake * blink > 0.11;
       eye.scale.y = wake * blink;
@@ -1314,7 +1600,9 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     lids.forEach((lid) => (lid.visible = wake * blink <= 0.11));
     head.position.y = 0.201 + wake * 0.12 - stretch * 0.041;
     head.position.x = 0.285 + stretch * 0.085;
-    head.rotation.y = wake * 0.46 * Math.sin(time * 1.4);
+    const glance = T.MathUtils.smoothstep(time - lastPet, 2, 3.5);
+    head.rotation.y =
+      wake * T.MathUtils.lerp(angle, 0.46 * Math.sin(time * 1.4), glance);
     cat.rotation.y = 0.24 + 0.14 * Math.sin(time * 0.069);
     paws.forEach((paw, i) => {
       paw.position.z = 0.264 + stretch * (0.18 + 0.07 * i);
@@ -1326,7 +1614,8 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       const f = (time * 0.34 + i / 3) % 1;
       item.position.set(Math.cos(i + time) * 0.057, 0.424 + f * 0.39, 0);
       item.rotation.y = time + i * 2;
-      (item.material as T.Material).opacity = Math.sin(f * Math.PI) * 0.31;
+      (item.material as T.Material).opacity =
+        Math.sin(f * Math.PI) * (0.31 + 0.38 * (1 - pourProgress));
     });
     if (vinyl && !reduced.matches) rot -= dt * 3.49 * climate.speed;
     record.rotation.y = rot;
@@ -1336,24 +1625,16 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       (-tau * (date.getHours() + date.getMinutes() / 60)) / 12;
     hands[1].rotation.z = (-tau * date.getMinutes()) / 60;
     hands[2].rotation.z = (-tau * date.getSeconds()) / 60;
-    rain.visible = weather > 0;
-    drops.material.opacity = 0.57 * weather;
-    if (rain.visible) {
-      for (let i = 0; i < drops.count; i++) {
-        // Drops cling to the pane before the heavier ones run down it.
-        const age = (rand(i + 710) + time * (0.037 + rand(i + 20) * 0.18)) % 1;
-        const progress = age - 0.13 * Math.sin(age * Math.PI * 2);
-        droplet.position.set(
-          (rand(i) - 0.5) * 4.23 + 0.014 * Math.sin(progress * 19 + i),
-          3.49 - 3.01 * progress,
-          -1.31,
-        );
-        droplet.scale.set(0.007, 0.014 + rand(i + 81) * 0.046, 0.008);
-        droplet.updateMatrix();
-        drops.setMatrixAt(i, droplet.matrix);
-      }
-      drops.instanceMatrix.needsUpdate = true;
-    }
+    glass.update(
+      renderer,
+      camera,
+      time,
+      reduced.matches ? 0 : dt * climate.speed,
+      snow ? 0 : weather,
+      sash.position.y,
+      night,
+      o.rainIntensity,
+    );
     renderer.render(scene, camera);
   }
   animate(performance.now());
@@ -1375,6 +1656,8 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     dispose() {
       active = false;
       cancelAnimationFrame(frame);
+      window.removeEventListener("thunder-roll", lightning);
+      image.onload = null;
       resize.disconnect();
       host.removeEventListener("center", reset);
       host.removeEventListener("view-object", centerObject);
@@ -1391,6 +1674,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       });
       sunlight.shadow.dispose();
       lampLight.shadow.dispose();
+      glass.dispose();
       gradient.dispose();
       woodMap.dispose();
       artMaps.forEach((map) => map.dispose());

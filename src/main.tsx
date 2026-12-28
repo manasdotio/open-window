@@ -52,6 +52,7 @@ import {
   Sunrise,
 } from "lucide-react";
 import { Mixer, useMixer } from "./Mixer";
+import { CabinPanel, Turntable, useCabin } from "./Cabin";
 import { Spaces, type Space } from "./Spaces";
 import { useHud } from "./useHud";
 import { InstallButton } from "./InstallButton";
@@ -218,6 +219,18 @@ function App() {
   const [lighting, setLighting] = usePreference("lighting", 0, 4);
   const [notice, setNotice] = useState("");
   const audio = useMixer(scene, setNotice);
+  const cabin = useCabin(
+    scene === "cabin",
+    audio,
+    setNotice,
+    !weather.data
+      ? undefined
+      : weather.snow
+        ? "snow"
+        : weather.rain
+          ? "rain"
+          : "clear",
+  );
   const { muted, mix } = audio;
   const rain = weather.data ? weather.rain : !!mix.rain,
     stream = !!mix.stream,
@@ -271,6 +284,12 @@ function App() {
       .forEach((panel) => panel.hidePopover());
     setNotice("");
     audio.switchMix(next, preset?.mix, preset?.muted);
+    if (next === "cabin")
+      cabin.setOverride(
+        preset
+          ? (preset.cabinWeather ?? (preset.mix.rain ? "rain" : "clear"))
+          : undefined,
+      );
     if (preset) {
       setLighting(preset.lighting);
       if (preset.season !== undefined) setSeason(preset.season);
@@ -326,9 +345,9 @@ function App() {
     smooth: gardenTool === "smooth",
     clear: false,
     feed: false,
-    rain: !!mix.rain,
+    rain: scene === "cabin" ? cabin.sky === "rain" : !!mix.rain,
     lamp,
-    vinyl,
+    vinyl: vinyl || cabin.spinning,
     stream,
     lanterns,
     timer: timer.running,
@@ -363,6 +382,8 @@ function App() {
       return;
     }
     if (key === "timer") timer.toggle();
+    else if (scene === "cabin" && key === "rain") cabin.toggleRain();
+    else if (key === "vinyl") cabin.show("Vinyl");
     else if (key === "lamp") setLamp(!lamp);
     else if (key === "lanterns") setLanterns(!lanterns);
     else audio.toggle(key);
@@ -426,9 +447,11 @@ function App() {
           onToggle={toggle}
         />
       )}
+      {scene === "cabin" && <CabinPanel cabin={cabin} audio={audio} />}
       {visited.includes("cabin") && (
         <SceneLayer
           kind="cabin"
+          cabin={cabin.objects}
           onReady={dismissSplash}
           active={scene === "cabin"}
           onUnavailable={() => {
@@ -441,12 +464,13 @@ function App() {
           banks={banks}
           paused={paused}
           lanterns={lanterns}
-          rain={rain}
+          rain={cabin.sky === "rain"}
           lamp={lamp}
-          vinyl={vinyl}
+          vinyl={vinyl || cabin.spinning}
           period={period}
           onToggle={toggle}
         >
+          <Turntable cabin={cabin} />
           {cabinObjects.map(({ key, label }) => (
             <button
               type="button"
@@ -596,6 +620,7 @@ function App() {
             <Spaces
               current={{
                 scene,
+                cabinWeather: scene === "cabin" ? cabin.sky : undefined,
                 season: seasonChoice,
                 speed,
                 clarity,
@@ -744,7 +769,14 @@ function App() {
           )}
         </div>
       </div>
-      <Mixer scene={scene} audio={audio} />
+      <Mixer
+        scene={scene}
+        audio={audio}
+        cabinRain={cabin.sky === "rain"}
+        onRainStart={
+          scene === "cabin" ? () => cabin.setOverride("rain") : undefined
+        }
+      />
       <div
         popover="auto"
         id="environment"
@@ -776,6 +808,12 @@ function App() {
               </button>
             ))}
           </div>
+        )}
+        {scene === "cabin" && (
+          <button className="space" onClick={() => cabin.show("Room")}>
+            <LampDesk />
+            Cabin details
+          </button>
         )}
         <label>
           Season
@@ -872,7 +910,7 @@ function App() {
             ) : (
               <>
                 <Move size={14} /> Drag to look around ·{" "}
-                <span className="mouse">Scroll</span>
+                <span className="mouse">Shift + scroll</span>
                 <span className="touch">Pinch</span> to zoom
               </>
             )}
@@ -1001,7 +1039,9 @@ function App() {
                   "Water"
                 ) : (
                   <span>
-                    {key === "rain" && weather.data ? "Rain audio" : names[key]}
+                    {key === "rain" && weather.data && scene !== "cabin"
+                      ? "Rain audio"
+                      : names[key]}
                   </span>
                 )}
               </button>
@@ -1031,9 +1071,17 @@ function App() {
             </button>
             <button
               data-shortcut="sound"
-              title={muted ? "Unmute" : "Mute"}
-              aria-label={muted ? "Unmute sound" : "Mute sound"}
-              onClick={audio.toggleMute}
+              title={muted ? "Unmute ambience" : "Mute ambience"}
+              aria-label={
+                cabin.record
+                  ? muted
+                    ? "Unmute ambience"
+                    : "Mute ambience"
+                  : muted
+                    ? "Unmute sound"
+                    : "Mute sound"
+              }
+              onClick={() => audio.toggleMute(cabin.sky === "rain")}
             >
               {muted ? <VolumeX /> : <Volume2 />}
             </button>

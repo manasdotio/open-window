@@ -13,6 +13,7 @@ import { maxKoi } from "./koi";
 
 export type Space = {
   scene: SceneName;
+  cabinWeather?: import("./Cabin").CabinWeather;
   season?: number;
   speed?: number;
   clarity?: number;
@@ -69,6 +70,8 @@ function readSpaces(): Favorite[] {
         s &&
         typeof s.name === "string" &&
         isScene(s.scene) &&
+        (s.cabinWeather === undefined ||
+          ["rain", "clear", "snow"].includes(s.cabinWeather)) &&
         optionalRange(s.season, 0, 4) &&
         optionalRange(s.speed, 25, 175) &&
         optionalRange(s.sand, 0, 2) &&

@@ -15,7 +15,7 @@ export function setLevel(kind: Sound, amount: number) {
   const channel = active.get(kind);
   if (channel)
     channel.gain.gain.setTargetAtTime(
-      amount * channel.scale,
+      amount * channel.scale * outsideGain(kind),
       context.currentTime,
       0.06,
     );
@@ -23,6 +23,34 @@ export function setLevel(kind: Sound, amount: number) {
 let context: AudioContext;
 let output: GainNode;
 let muted = false;
+let windowOpen = false;
+let rainfall = 1;
+type RainLayers = {
+  room: GainNode;
+  glass: GainNode;
+  filter: BiquadFilterNode;
+  drops: AudioBufferSourceNode;
+};
+function balanceRain(layers: RainLayers) {
+  const now = context.currentTime;
+  layers.room.gain.setTargetAtTime([0.68, 1, 1.18][rainfall], now, 0.35);
+  layers.glass.gain.setTargetAtTime([0.23, 0.52, 0.86][rainfall], now, 0.35);
+  layers.filter.frequency.setTargetAtTime(windowOpen ? 9200 : 4900, now, 0.22);
+}
+export function setCabinAcoustics(open: boolean, intensity: number) {
+  rainfall = intensity;
+  windowOpen = open;
+  const layers = active.get("rain")?.layers;
+  if (layers) balanceRain(layers);
+  for (const kind of ["birds", "rain", "wind", "thunder"] as const) {
+    if (active.has(kind)) setLevel(kind, levels.get(kind) ?? 0.65);
+  }
+}
+function outsideGain(kind: Sound) {
+  return windowOpen && ["birds", "rain", "wind", "thunder"].includes(kind)
+    ? 1.45
+    : 1;
+}
 const active = new Map<
   Sound,
   {
@@ -30,6 +58,7 @@ const active = new Map<
     gain: GainNode;
     scale: number;
     repeat?: number;
+    layers?: RainLayers;
   }
 >();
 export function mute(value: boolean) {
@@ -192,7 +221,39 @@ export function stoneSound(force: number, radius: number, panX: number) {
   playContact(buffer, panX);
 }
 
-const soundBuffers = new Map<string, AudioBuffer>();
+const soundBuffers = new Map<string, Promise<AudioBuffer>>();
+function loadSound(path: string) {
+  const cached = soundBuffers.get(path);
+  if (cached) return cached;
+  const loading = fetch(path)
+    .then(async (response) => {
+      if (!response.ok) throw Error("Ambient audio unavailable");
+      const buffer = await context.decodeAudioData(
+        await response.arrayBuffer(),
+      );
+      if (path === "/birds.mp3") {
+        // Blend the start into the tail. The source loops from the end of this overlap.
+        const overlap = Math.round(buffer.sampleRate * 0.35);
+        for (let c = 0; c < buffer.numberOfChannels; c++) {
+          const samples = buffer.getChannelData(c);
+          for (let i = 0; i < overlap; i++) {
+            const a = ((i / overlap) * Math.PI) / 2;
+            const j = samples.length - overlap + i;
+            samples[j] = samples[j] * Math.cos(a) + samples[i] * Math.sin(a);
+          }
+        }
+      }
+
+      return buffer;
+    })
+    .catch((error) => {
+      soundBuffers.delete(path);
+      throw error;
+    });
+  soundBuffers.set(path, loading);
+  return loading;
+}
+
 const requests = new Map<Sound, number>();
 export async function ambience(kind: Sound, on: boolean, scene = "pond") {
   const pond = scene === "pond";
@@ -205,29 +266,33 @@ export async function ambience(kind: Sound, on: boolean, scene = "pond") {
     clearTimeout(old.repeat);
     old.gain.gain.setTargetAtTime(0, context.currentTime, 0.07);
     if (old.repeat !== undefined) old.gain.disconnect();
-    else old.source.stop(context.currentTime + 0.45);
+    else {
+      const end = context.currentTime + 0.45;
+      old.source.stop(end);
+      old.layers?.drops.stop(end);
+    }
     active.delete(kind);
   }
   if (!on) return;
   await context.resume();
   if (requests.get(kind) !== request) return;
   let buffer: AudioBuffer;
-  if (kind !== "vinyl" && !(kind === "stream" && scene === "river")) {
+  let glassBuffer: AudioBuffer | undefined;
+  if (kind === "rain" && scene === "cabin") {
+    [buffer, glassBuffer] = await Promise.all([
+      loadSound("/rain-room.mp3"),
+      loadSound("/rain-glass.mp3"),
+    ]);
+    if (requests.get(kind) !== request) return;
+  } else if (kind !== "vinyl" && !(kind === "stream" && scene === "river")) {
     const path =
       kind === "rain"
-        ? `/${scene === "pond" ? "pond" : ["cabin", "window", "fireplace"].includes(scene) ? "cabin" : "river"}-rain.mp3`
+        ? `/${scene === "pond" ? "pond" : ["window", "fireplace"].includes(scene) ? "cabin" : "river"}-rain.mp3`
         : kind === "stream"
           ? "/pond-water.mp3"
           : `/${kind}.mp3`;
-    const cached = soundBuffers.get(path);
-    if (cached) buffer = cached;
-    else {
-      const response = await fetch(path);
-      if (!response.ok) throw Error("Ambient audio unavailable");
-      buffer = await context.decodeAudioData(await response.arrayBuffer());
-      if (requests.get(kind) !== request) return;
-      soundBuffers.set(path, buffer);
-    }
+    buffer = await loadSound(path);
+    if (requests.get(kind) !== request) return;
   } else {
     buffer = context.createBuffer(
       1,
@@ -273,37 +338,87 @@ export async function ambience(kind: Sound, on: boolean, scene = "pond") {
     }
   }
   const scale =
-    kind === "rain" && pond ? 0.94 : kind === "stream" ? 0.72 : 0.76;
+    kind === "birds"
+      ? 1.65
+      : kind === "thunder"
+        ? 0.85
+        : kind === "rain" && (pond || scene === "cabin")
+          ? 0.94
+          : kind === "stream"
+            ? 0.72
+            : 0.76;
   const gain = context.createGain();
   gain.gain.value = 0;
   gain.connect(output);
   gain.gain.setTargetAtTime(
-    scale * (levels.get(kind) ?? 0.65),
+    outsideGain(kind) * scale * (levels.get(kind) ?? 0.65),
     context.currentTime,
     0.25,
   );
 
+  // Keep distant calls above the rain and give the rumble some presence on small speakers.
+  let input: AudioNode = gain;
+  if (kind === "birds" || kind === "thunder") {
+    const filter = context.createBiquadFilter();
+    const birds = kind === "birds";
+    filter.type = birds ? "highpass" : "peaking";
+    filter.frequency.value = birds ? 1050 : 285;
+    filter.Q.value = 0.63;
+    filter.gain.value = 6;
+    const compressor = context.createDynamicsCompressor();
+    compressor.threshold.value = birds ? -22 : -13;
+    compressor.knee.value = 7;
+    compressor.ratio.value = 4;
+    filter.connect(compressor).connect(gain);
+    input = filter;
+  }
   function play() {
+    if (requests.get(kind) !== request) return;
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = kind !== "thunder";
     if (pond && kind === "stream") source.playbackRate.value = 0.932;
     if (kind === "thunder")
       source.playbackRate.value = 0.89 + Math.random() * 0.19;
-    source.connect(gain);
+    if (kind === "birds") source.loopStart = 0.35;
+    let layers: RainLayers | undefined;
+    if (glassBuffer) {
+      // The room wash and close impacts loop independently on one mixer fader.
+      const room = context.createGain();
+      const glass = context.createGain();
+      glass.gain.value = 0;
+      const filter = context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.Q.value = 0.6;
+      const drops = context.createBufferSource();
+      drops.buffer = glassBuffer;
+      drops.loop = true;
+      layers = { room, glass, filter, drops };
+      balanceRain(layers);
+      source.connect(room).connect(input);
+      drops.connect(filter).connect(glass).connect(input);
+      drops.start(0, Math.random() * glassBuffer.duration);
+    } else source.connect(input);
     source.onended = () => {
       source.disconnect();
+      if (layers) {
+        layers.drops.disconnect();
+        layers.room.disconnect();
+        layers.glass.disconnect();
+        layers.filter.disconnect();
+      }
       if (requests.get(kind) !== request) {
         gain.disconnect();
         return;
       }
       const channel = active.get(kind);
       if (kind === "thunder" && channel) {
-        channel.repeat = window.setTimeout(play, 14000 + Math.random() * 42000);
+        channel.repeat = window.setTimeout(play, 6500 + Math.random() * 14500);
       }
     };
-    source.start();
-    active.set(kind, { source, gain, scale });
+    if (kind === "thunder") window.dispatchEvent(new Event("thunder-roll"));
+    source.start(0, kind === "thunder" ? 1.8 : 0);
+    active.set(kind, { source, gain, scale, layers });
   }
   play();
 }

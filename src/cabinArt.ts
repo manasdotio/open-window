@@ -1,5 +1,26 @@
 ﻿type Brush = CanvasRenderingContext2D;
 
+export function plaid(c: Brush) {
+  c.fillStyle = "#af5040";
+  c.fillRect(0, 0, 512, 352);
+  // Wrap the two sets of woven stripes around the cushion's rounded edges.
+  for (const vertical of [true, false]) {
+    c.save();
+    if (vertical) c.transform(0, 1, 1, 0, 0, 0);
+    for (let x = -48; x < 512; x += 86) {
+      c.fillStyle = "#4926416b";
+      c.fillRect(x, 0, 32, 512);
+      c.fillStyle = "#ffd589a8";
+      c.fillRect(x + 15, 0, 2, 512);
+      c.fillRect(x + 52, 0, 4, 512);
+      c.fillRect(x + 61, 0, 1, 512);
+    }
+    c.fillStyle = "#ffddd428";
+    for (let x = 0; x < 512; x += 3) c.fillRect(x, 0, 1, 512);
+    c.restore();
+  }
+}
+
 export function journalPage(
   c: Brush,
   left: boolean,
