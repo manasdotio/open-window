@@ -9,7 +9,7 @@ import {
   ChevronRight,
   ChevronDown,
 } from "lucide-react";
-import { Koi, Cabin, River, Lotus, Seedling } from "./Illustration";
+import { Koi, Cabin, River, Lotus, Railcar } from "./Illustration";
 import { scenes, visibleScenes as all, type SceneName } from "./preferences";
 import type { NewScene } from "./CanvasWorld";
 export const tips = {
@@ -49,7 +49,7 @@ const icons = {
   pond: Koi,
   cabin: Cabin,
   river: River,
-  greenhouse: Seedling,
+  train: Railcar,
   garden: Lotus,
   window: CloudRain,
   fireplace: Flame,
@@ -81,7 +81,7 @@ export function SceneMenu({
         popoverTarget="scene-list"
         title="All scenes"
       >
-        {scene === "greenhouse" ? <Sprout /> : <Icon />}
+        <Icon />
         {scenes[scene]}
         <ChevronDown />
       </button>

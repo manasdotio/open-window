@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Bird,
+  TrainFront,
   Flame,
   Wind,
   Waves,
@@ -20,6 +21,7 @@ import {
 } from "./preferences";
 
 const labels = {
+  rails: "Rails",
   hearth: "Fire",
   surf: "Surf",
   rain: "Rain",
@@ -30,6 +32,7 @@ const labels = {
   vinyl: "Vinyl",
 };
 const icons = {
+  rails: TrainFront,
   hearth: Flame,
   surf: Waves,
   rain: CloudRain,
@@ -40,6 +43,7 @@ const icons = {
   vinyl: Disc3,
 };
 const defaults = {
+  rails: 52,
   hearth: 60,
   surf: 60,
   rain: 65,
@@ -56,7 +60,7 @@ export function useMixer(scene: SceneName, notify: (message: string) => void) {
   // An empty cabin mix needs a gesture to start the weather sound, even
   // if the previous session ended with the speaker on.
   const [muted, setMuted] = useState(
-    () => scene === "cabin" || initialMute(scene),
+    () => scene === "cabin" || scene === "train" || initialMute(scene),
   );
   const requests = useRef(new Map<Sound, number>());
   function initialMute(name: SceneName) {
@@ -101,7 +105,8 @@ export function useMixer(scene: SceneName, notify: (message: string) => void) {
   function switchMix(
     name: SceneName,
     next: Mix = {},
-    silent = (name === "cabin" && !Object.values(next).some(Boolean)) ||
+    silent = ((name === "cabin" || name === "train") &&
+      !Object.values(next).some(Boolean)) ||
       initialMute(name),
   ) {
     for (const key of sounds) {
@@ -118,8 +123,8 @@ export function useMixer(scene: SceneName, notify: (message: string) => void) {
   function toggleMute(cabinRain = false) {
     if (muted && scene !== "garden" && !Object.values(mix).some(Boolean)) {
       toggle(
-        scene === "greenhouse"
-          ? "birds"
+        scene === "train"
+          ? "rails"
           : scene === "ocean"
             ? "surf"
             : scene === "fireplace"
@@ -193,6 +198,7 @@ export function Mixer({
         </button>
       </div>
       {sounds.map((key) => {
+        if (key === "rails" && scene !== "train") return null;
         if (key === "vinyl" && scene !== "cabin") return null;
         if (
           (key === "surf" && scene !== "ocean") ||

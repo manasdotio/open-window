@@ -5,7 +5,8 @@ import { Weather, useWeather } from "./Weather";
 import { Focus, ClockFace } from "./Focus";
 import { type Shortcut } from "./useHud";
 import { Logo } from "./Logo";
-import { Greenhouse, type GreenhouseTools } from "./LittleGreenhouse";
+import { Train, TrainControls } from "./Train";
+import { routes } from "./journey";
 import {
   Feed,
   Rain,
@@ -24,7 +25,6 @@ import type { buildGarden, GardenSession } from "./garden";
 import { createRoot } from "react-dom/client";
 import {
   Droplets,
-  BookOpen,
   CloudFog,
   Flame,
   Plus,
@@ -163,12 +163,13 @@ function App() {
   const [scene, setScene] = useState<SceneName>(() => {
     const value = storage("scene");
     if (isVisibleScene(value)) return value;
-    if (value === "river") return "greenhouse";
+    if (value === "river" || value === "greenhouse") return "train";
     return "pond";
   });
   const extra = isNew(scene);
-  const greenhouse = scene === "greenhouse";
-  const tools = useRef<GreenhouseTools>(null);
+  const train = scene === "train";
+  const [route, setRoute] = usePreference("route", 0, routes.length - 1);
+  const [shade, setShade] = usePreference("trainShade", 0, 2);
   const dismissing = useRef(false);
   const [speed, setSpeed] = usePreference("speed", 100, 175, 25);
   const [clarity, setClarity] = usePreference("clarity", 85, 100, 0);
@@ -232,6 +233,7 @@ function App() {
   }, [garden]);
   const [paused, setPaused] = useState(false);
   const [lighting, setLighting] = usePreference("lighting", 0, 4);
+  const [trainLight, setTrainLight] = usePreference("trainLight", 4, 4);
   const [notice, setNotice] = useState("");
   const audio = useMixer(scene, setNotice);
   const cabin = useCabin(
@@ -250,7 +252,7 @@ function App() {
   const rain = weather.data ? weather.rain : !!mix.rain,
     stream = !!mix.stream,
     vinyl = !!mix.vinyl;
-  const timer = useTimer(setNotice);
+  const timer = useTimer(setNotice, train ? route : undefined);
   const {
     clock,
     setClock,
@@ -265,6 +267,7 @@ function App() {
     toggleHints,
   } = useHud();
   const [lamp, setLamp] = useState(true);
+  const [readingLight, setReadingLight] = usePreference("trainLamp", 1, 1);
   const [full, setFull] = useState(false);
   const [lanterns, setLanterns] = useState(true);
   const southern = (weather.place?.latitude ?? 0) < 0;
@@ -284,7 +287,7 @@ function App() {
     live: !!weather.data,
   };
   const objects =
-    extra || greenhouse
+    extra || train
       ? [pondObjects[3]]
       : garden
         ? gardenObjects
@@ -307,12 +310,14 @@ function App() {
           : undefined,
       );
     if (preset) {
-      setLighting(preset.lighting);
+      if (next === "train") setTrainLight(preset.lighting);
+      else setLighting(preset.lighting);
       if (preset.season !== undefined) setSeason(preset.season);
       if (preset.speed !== undefined) setSpeed(preset.speed);
       if (preset.sand !== undefined) setSand(preset.sand);
       if (preset.clarity !== undefined) setClarity(preset.clarity);
-      setLamp(preset.lamp);
+      if (next === "train") setReadingLight(Number(preset.lamp));
+      else setLamp(preset.lamp);
       setLanterns(preset.lanterns);
       if (next === "pond") {
         setPopulation(preset.population);
@@ -335,8 +340,9 @@ function App() {
         : hour < 17
           ? "Afternoon light"
           : "Golden hour";
-  const period = lighting
-    ? periods[lighting]
+  const lightChoice = train ? trainLight : lighting;
+  const period = lightChoice
+    ? periods[lightChoice]
     : weather.data
       ? weather.data.day
         ? localPeriod === "Cozy night"
@@ -345,6 +351,20 @@ function App() {
         : "Cozy night"
       : localPeriod;
   const env = { ...climate, scene, period, rain, paused, notify: setNotice };
+  const ride = {
+    route: timer.route ?? timer.arrived ?? route,
+    setRoute,
+    timer,
+    shade,
+    setShade,
+    lamp: !!readingLight,
+    switchLamp: () => setReadingLight(readingLight ? 0 : 1),
+    toggleRain: () => audio.toggle("rain"),
+    rain: rain || !!mix.rain,
+    rainSound: !!mix.rain,
+    liveRain: !!weather.data && weather.rain,
+    resume: () => setPaused(false),
+  };
   const koiNames = pond ? koiList.slice(0, population) : [];
   const editing = koiNames.includes(selectedName) ? selectedName : koiNames[0];
   const MoodIcon =
@@ -397,8 +417,10 @@ function App() {
       document.querySelector(".scene.active")?.dispatchEvent(new Event("feed"));
       return;
     }
-    if (key === "timer") timer.toggle();
-    else if (scene === "cabin" && key === "rain") cabin.toggleRain();
+    if (key === "timer") {
+      if (train && !timer.running) setPaused(false);
+      timer.toggle();
+    } else if (scene === "cabin" && key === "rain") cabin.toggleRain();
     else if (key === "vinyl") cabin.show("Vinyl");
     else if (key === "lamp") setLamp(!lamp);
     else if (key === "lanterns") setLanterns(!lanterns);
@@ -431,13 +453,13 @@ function App() {
       data-sky={pond && banks === 3}
       onPointerDownCapture={(event) => {
         // A gesture that restores the HUD or closes a panel shouldn't affect the scene.
-        const inHouse =
+        const inTrain =
           event.target instanceof Element &&
-          event.target.closest(".glasshouse");
-        const inScene = inHouse || event.target instanceof HTMLCanvasElement;
+          event.target.closest(".compartment");
+        const inScene = inTrain || event.target instanceof HTMLCanvasElement;
         const dismiss =
           quiet || (inScene && !!document.querySelector(".panel:popover-open"));
-        dismissing.current = !!inHouse && dismiss;
+        dismissing.current = !!inTrain && dismiss;
         if (dismiss) {
           event.stopPropagation();
           setQuiet(false);
@@ -564,15 +586,8 @@ function App() {
         />
       )}
       {extra && <CanvasWorld key={scene} {...env} />}
-      {greenhouse && (
-        <Greenhouse
-          {...env}
-          ref={tools}
-          onReady={dismissSplash}
-          rain={rain || !!mix.rain}
-        />
-      )}
-      {!pond && !greenhouse && <Atmosphere {...env} />}
+      {train && <Train {...env} {...ride} onReady={dismissSplash} />}
+      {!pond && !train && <Atmosphere {...env} />}
       {garden && !!(tree & 2) && <Tree growth={timer.growth} season={season} />}
       {clock && <ClockFace now={timer.now} close={() => setClock(false)} />}
       <header>
@@ -686,10 +701,10 @@ function App() {
                 clarity,
                 sand,
                 banks,
-                lighting,
+                lighting: lightChoice,
                 schools,
                 population,
-                lamp,
+                lamp: train ? !!readingLight : lamp,
                 lanterns,
                 mix,
                 muted,
@@ -918,8 +933,10 @@ function App() {
         <label>
           Lighting
           <select
-            value={lighting}
-            onChange={(e) => setLighting(Number(e.target.value))}
+            value={lightChoice}
+            onChange={(e) =>
+              (train ? setTrainLight : setLighting)(Number(e.target.value))
+            }
           >
             {periods.map((label, i) => (
               <option key={label} value={i}>
@@ -930,11 +947,9 @@ function App() {
         </label>
       </div>
       <section className="dock">
-        {hints && (
+        {hints && !train && (
           <div className="guide">
-            {greenhouse ? (
-              "Tap to water · Drag to rearrange · Observe wildlife"
-            ) : extra ? (
+            {extra ? (
               tips[scene]
             ) : garden ? (
               gardenTool === "smooth" ? (
@@ -1032,32 +1047,7 @@ function App() {
                 </button>
               </div>
             )}
-            {greenhouse && (
-              <>
-                <button onClick={() => tools.current?.seeds()}>
-                  <Sprout />
-                  <span>Plant</span>
-                </button>
-                <button
-                  onClick={() => tools.current?.water()}
-                  aria-label="Water all plants"
-                >
-                  <Droplets />
-                  <span>Water</span>
-                </button>
-                <button
-                  onClick={() => audio.toggle("rain")}
-                  aria-pressed={!!mix.rain}
-                >
-                  <CloudRain />
-                  <span>{weather.rain ? "Rain audio" : "Rain"}</span>
-                </button>
-                <button popoverTarget="field-book">
-                  <BookOpen />
-                  <span>Journal</span>
-                </button>
-              </>
-            )}
+            {train && <TrainControls {...ride} />}
             {extra &&
               actions[scene].map(([key, name]) => {
                 const Icon = actionIcons[key] ?? Volume2;
@@ -1164,7 +1154,7 @@ function App() {
               >
                 <Undo2 />
               </button>
-            ) : pond || extra || greenhouse ? (
+            ) : pond || extra || train ? (
               <button
                 title={paused ? "Resume scene" : "Pause scene"}
                 aria-label={paused ? "Resume scene" : "Pause scene"}

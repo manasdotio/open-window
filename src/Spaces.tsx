@@ -46,10 +46,10 @@ const rituals: Favorite[] = [
   },
   {
     ...base,
-    name: "Golden greenhouse",
-    scene: "greenhouse",
-    lighting: 3,
-    mix: { birds: 32, wind: 24 },
+    name: "Night train",
+    scene: "train",
+    lighting: 4,
+    mix: { rails: 48, rain: 31 },
   },
   {
     ...base,
@@ -65,6 +65,9 @@ function optionalRange(n: number | undefined, low: number, high: number) {
 function readSpaces(): Favorite[] {
   try {
     const list: Favorite[] = JSON.parse(storage("spaces") || "[]");
+    for (const item of list) {
+      if (String(item?.scene) === "greenhouse") item.scene = "train";
+    }
     return list.filter(
       (s) =>
         s &&

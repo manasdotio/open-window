@@ -17,16 +17,15 @@ function Drawing({ children }: { children: ReactNode }) {
   );
 }
 
-export function Seedling() {
+export function Railcar() {
   return (
     <Drawing>
-      <path
-        d="M20 24Q17 9 34 5q2 14-14 13Q8 21 5 8q13-1 15 10"
-        fill="#97ce7a"
-        stroke="#42644a"
-      />
-      <path d="M9 23h22l-3 13H12Z" fill="#e79563" />
-      <rect x="7" y="20" width="26" height="6" rx="2" fill="#ffc798" />
+      <path d="M15 29 8 38m17-9 7 9M11 35h18" />
+      <rect x="7" y="3" width="26" height="28" rx="6" fill="#42606b" />
+      <rect x="10" y="9" width="20" height="11" rx="2" fill="#ffd496" />
+      <path d="M20 10v9M16 6h8" />
+      <circle cx="13" cy="25" r="2.6" fill="#fff3af" />
+      <circle cx="27" cy="25" r="2.6" fill="#fff3af" />
     </Drawing>
   );
 }

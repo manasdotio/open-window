@@ -1,0 +1,506 @@
+import {
+  grain,
+  haze,
+  layer,
+  oval,
+  seeded,
+  stroke,
+  tau,
+  wash,
+  type Brush,
+} from "./landscape";
+import { routes } from "./journey";
+
+// One tile is wider than the window. Distant ridges, towns and trackside
+// vegetation repeat independently so they rarely align in the same way.
+const W = 2400,
+  H = 540,
+  shore = 366;
+const palettes = {
+  night: [
+    "#0c1637",
+    "#283b6c",
+    "#a87c98",
+    "#383c64",
+    "#1d2949",
+    "#101b31",
+    "#080f1c",
+  ],
+  dusk: [
+    "#3e4170",
+    "#bf777e",
+    "#ffbb78",
+    "#8d5964",
+    "#593f57",
+    "#332e43",
+    "#18192a",
+  ],
+  dawn: [
+    "#5279a1",
+    "#e2afb2",
+    "#ffe4b0",
+    "#9590a6",
+    "#555e7c",
+    "#3b4d60",
+    "#182c34",
+  ],
+  day: [
+    "#326a9f",
+    "#86b6d9",
+    "#ffddad",
+    "#738daa",
+    "#526e8a",
+    "#364f62",
+    "#152d38",
+  ],
+};
+type Paint = typeof palettes.night;
+function pine(
+  c: Brush,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+  rand: () => number,
+) {
+  c.fillStyle = color;
+  const layers = size > 120 ? 46 : 16;
+  c.beginPath();
+  c.moveTo(x, y - size);
+  for (const side of [-1, 1]) {
+    for (let j = 1; j <= layers; j++) {
+      const u = (side === -1 ? j : layers + 1 - j) / layers;
+      const radius = size * side * Math.pow(u, 0.76) * (0.08 + rand() * 0.115);
+      const branch = y - size * (1 - u);
+      c.lineTo(x + radius * 0.47, branch - size * 0.05);
+      for (let k = 0; k < 4; k++)
+        c.lineTo(
+          x + radius * (0.6 + 0.4 * rand()),
+          branch - size * rand() * 0.055,
+        );
+      c.lineTo(x + radius, branch);
+    }
+    c.lineTo(x, side === -1 ? y : y - size);
+  }
+  c.fill();
+}
+function sky(p: Paint, rain: boolean) {
+  const c = layer(W, H),
+    rand = seeded(56),
+    night = p === palettes.night;
+  wash(c, W, shore, p[0], p[1], p[2]);
+  if (night)
+    for (let i = 0; i < 1300; i++) {
+      const x = rand() * W,
+        y = rand() * 300;
+      c.globalAlpha = rand() * (1 - y / 300);
+      oval(c, x, y, rand() * 1.4, 0.9, "#f4f7ff");
+      if (i % 15 === 0) haze(c, x, y, 7, "#9cd5ff85");
+    }
+  c.globalAlpha = 1;
+  const x = 877,
+    y = night ? 114 : 165;
+  haze(c, x, y, night ? 182 : 382, night ? "#a2caff79" : "#ffe89eec");
+  oval(
+    c,
+    x,
+    y,
+    night ? 30 : 41,
+    night ? 30 : 41,
+    night ? "#f6fcff" : "#ffface",
+  );
+  if (night)
+    for (let i = 0; i < 26; i++) {
+      const a = rand() * tau,
+        r = rand() * 23;
+      oval(
+        c,
+        x + Math.cos(a) * r,
+        y + Math.sin(a) * r,
+        rand() * 6,
+        rand() * 6,
+        "#8cb5cf26",
+      );
+    }
+  for (let j = 0; j < 30; j++) {
+    const X = rand() * W,
+      Y = rand() * 244;
+    for (let i = 0; i < 85; i++) {
+      const u = rand() - 0.5;
+      oval(
+        c,
+        X + u * 380,
+        Y - rand() * 40 * (1 - Math.abs(u) * 2),
+        rand() * 70,
+        rand() * 11,
+        night ? "#171d4017" : "#ffefe616",
+      );
+    }
+  }
+  if (rain) {
+    c.fillStyle = "#36496552";
+    c.fillRect(0, 0, W, H);
+  }
+  washWater(c, p);
+  grain(c, W, H, 7);
+  return c.canvas;
+}
+function washWater(c: Brush, p: Paint) {
+  c.save();
+  c.translate(0, shore - 1);
+  wash(c, W, H - shore + 1, p[4], p[3], p[5]);
+  const rand = seeded(897);
+  for (let i = 0; i < 6800; i++) {
+    c.fillStyle = i % 2 ? "#ecded623" : "#172c492e";
+    c.fillRect(rand() * W, rand() * 180, 1 + rand() * 22, rand() * 1.8);
+  }
+  c.restore();
+}
+function ridge(p: Paint, route: number, near: boolean, season: number) {
+  const c = layer(W, H),
+    rand = seeded(near ? 932 : 73);
+  const color = p[near ? 4 : 3];
+  const mountain = route === 1;
+  const start = near ? 304 : 251;
+  // Periodic roughness keeps the seam level at either edge of the tile.
+  const peaks = Array.from({ length: 8 }, (_, i) => ({
+    phase: rand() * tau,
+    freq: 2 ** i,
+    height: 74 * 0.55 ** i,
+  }));
+  const altitude = (x: number) =>
+    start +
+    (mountain ? -70 : route === 2 ? 36 : 0) +
+    peaks.reduce(
+      (v, a) => v + Math.sin((x / W) * tau * a.freq + a.phase) * a.height,
+      0,
+    );
+  c.save();
+  c.beginPath();
+  c.moveTo(0, shore);
+  for (let x = 0; x <= W; x += 2)
+    c.lineTo(x, Math.min(shore, altitude(x) - rand() * 3));
+  c.lineTo(W, shore);
+  c.clip();
+  wash(c, W, shore, color, color, near ? p[5] : p[4]);
+  for (let i = 0; i < 3000; i++) {
+    const x = rand() * W,
+      y = altitude(x);
+    const slope = altitude(x + 18) > y ? 1 : -1;
+    const depth = rand() * 70;
+    stroke(
+      c,
+      x,
+      y,
+      x + slope * depth * 0.35,
+      y + depth,
+      rand() * 6,
+      slope > 0 ? "#0a132913" : "#bacff20e",
+    );
+    if (mountain && !near && y < (season === 3 ? 188 : 135))
+      stroke(c, x, y, x + slope * rand() * 13, y + rand() * 19, 2, "#d0e6ff40");
+  }
+  c.restore();
+  if (near && mountain)
+    for (let i = 0; i < 1400; i++) {
+      const x = rand() * W;
+      pine(c, x, altitude(x) + 18, 15 + rand() * 39, color, rand);
+    }
+  return c.canvas;
+}
+
+function town(p: Paint, route: number) {
+  const c = layer(W, H),
+    rand = seeded(51 + route);
+  const bright = p === palettes.night || p === palettes.dusk;
+  const lights = ["#ffd284", "#ffaf65", "#ffe5ba", "#b2e2ff", "#fff4dc"];
+  for (let row = 0; row < 3; row++) {
+    for (let x = 0; x < W;) {
+      const width = 12 + rand() * 40;
+      const high = route === 0;
+      const density = 0.55 + 0.45 * Math.sin(x * 0.008 + row);
+      const height = high
+        ? 12 + rand() * (2.65 - row) * density * 78
+        : 12 + rand() * 25;
+      const top = shore - height;
+      if (high || density > (route === 1 ? 0.34 : 0.75)) {
+        c.fillStyle = p[4 + row];
+        c.fillRect(x, top, width, height);
+        c.fillRect(x + width * 0.35, top - 5, 9, 6);
+        c.fillStyle = "#0002";
+        c.fillRect(x, top, width * 0.25, height);
+        if (high && height > 77) {
+          stroke(c, x + 10, top, x + 10, top - 17, 1, p[4 + row]);
+          oval(c, x + 10, top - 17, 1.4, 1.4, "#ff716a");
+        } else if (!high) {
+          c.fillStyle = p[6];
+          c.beginPath();
+          c.moveTo(x - 4, top + 3);
+          c.lineTo(x + width / 2, top - 11);
+          c.lineTo(x + width + 4, top + 3);
+          c.fill();
+        }
+        const glow = lights[Math.floor(rand() * lights.length)];
+        for (let y = top + 5; y < shore - 4; y += 8) {
+          for (let j = x + 4; j < x + width - 4; j += 7) {
+            c.globalAlpha = rand() * (bright ? 0.95 : 0.42);
+            if (rand() < 0.48) continue;
+            c.fillStyle = glow;
+            c.fillRect(j, y, rand() * 4 + 1, 3);
+          }
+        }
+        c.globalAlpha = 1;
+        if (row === 2 && bright) {
+          haze(c, x, shore - 6, 17, glow + "66");
+          oval(c, x, shore - 6, 2, 1.7, glow);
+          for (let i = 0; i < 58; i++) {
+            c.fillStyle = glow + (i < 18 ? "66" : "28");
+            c.fillRect(
+              x - 4 + rand() * 5,
+              shore + i * 1.7,
+              1 + rand() * 7,
+              1.1,
+            );
+          }
+        }
+      }
+      x += width + rand() * 4;
+    }
+  }
+  if (route === 2) {
+    // Headland and a coastal beacon.
+    oval(c, 365, shore, 118, 16, p[6]);
+    c.fillStyle = bright ? "#c6b8a1" : "#f7e9cb";
+    c.beginPath();
+    c.moveTo(343, shore - 7);
+    c.lineTo(352, 260);
+    c.lineTo(374, 260);
+    c.lineTo(383, shore - 7);
+    c.fill();
+    c.fillStyle = "#993e35";
+    c.fillRect(350, 279, 26, 16);
+    c.fillRect(347, 314, 32, 16);
+    c.fillStyle = p[5];
+    c.fillRect(342, 257, 42, 7);
+    c.fillRect(351, 233, 24, 25);
+    c.fillStyle = "#ffda80";
+    c.fillRect(354, 238, 18, 14);
+    if (bright) {
+      haze(c, 363, 246, 82, "#fff39bb0");
+      const light = c.createLinearGradient(370, 0, 904, 0);
+      light.addColorStop(0, "#fff5c366");
+      light.addColorStop(1, "#fff5c300");
+      c.fillStyle = light;
+      c.beginPath();
+      c.moveTo(368, 242);
+      c.lineTo(917, 156);
+      c.lineTo(917, 258);
+      c.lineTo(368, 246);
+      c.fill();
+    }
+    for (const x of [675, 1240, 1950]) {
+      stroke(c, x, shore + 28, x + 47, shore + 28, 8, p[6]);
+      c.fillStyle = p[5];
+      c.fillRect(x + 14, shore + 13, 21, 13);
+      stroke(c, x + 31, shore + 17, x + 31, shore - 14, 2, p[6]);
+      oval(c, x + 31, shore - 13, 2, 2, "#ff986b");
+      haze(c, x + 31, shore - 13, 13, "#ffae7955");
+    }
+  }
+  if (route === 0) {
+    // Illuminated lattice tower.
+    c.translate(366, shore - 13);
+    const hue = bright ? "#ff9354" : "#aa4934";
+    for (const side of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(side * 43, 0);
+      c.quadraticCurveTo(side * 8, -85, side * 4, -204);
+      c.strokeStyle = hue;
+      c.lineWidth = 4;
+      c.stroke();
+      for (let i = 0; i < 18; i++) {
+        const y = i * 11,
+          r = 4 + 39 * (1 - i / 18) ** 2;
+        stroke(c, r * side, -y, -r * side, -y - 11, 1.25, hue);
+      }
+    }
+    for (const y of [-125, -194]) {
+      c.fillStyle = p[5];
+      c.fillRect(-19, y, 38, 11);
+      stroke(c, -19, y, 19, y, 3, hue);
+      stroke(c, -15, y + 6, 15, y + 6, 2, "#ffd8a3");
+    }
+    stroke(c, 0, -192, 0, -263, 3, hue);
+    if (bright) {
+      haze(c, 0, -155, 82, "#ff732b55");
+      haze(c, 0, -263, 18, "#ff1f1388");
+      oval(c, 0, -263, 2, 2, "#ff7f68");
+    }
+  }
+  return c.canvas;
+}
+function trackside(p: Paint, route: number) {
+  const c = layer(W, H),
+    rand = seeded(380);
+  for (let i = 0; i < 620; i++) {
+    const x = rand() * W;
+    const height = route === 2 ? 35 : route === 1 ? 87 : 48;
+    pine(c, x, H + 8, 20 + rand() * height, p[6], rand);
+  }
+  for (let j = 0; j < (route === 1 ? 13 : 4); j++) {
+    const x = rand() * W;
+    for (let i = 0; i < 7; i++)
+      pine(c, x + rand() * 130, H + 34, 132 + rand() * 248, p[6], rand);
+  }
+  return c.canvas;
+}
+function platform(p: Paint, route: number) {
+  const c = layer(1500, H);
+  c.fillStyle = p[5];
+  c.fillRect(0, 419, 1500, 125);
+  c.fillRect(0, 22, 1500, 78);
+  c.fillStyle = "#e5af56";
+  c.fillRect(0, 441, 1500, 7);
+  for (let i = 0; i < 7; i++) {
+    const x = 120 + i * 210;
+    c.fillStyle = p[6];
+    c.fillRect(x - 8, 96, 16, 323);
+    stroke(c, x, 156, x - 65, 95, 9, p[6]);
+    stroke(c, x, 156, x + 65, 95, 9, p[6]);
+    stroke(c, x + 35, 107, x + 168, 107, 6, "#fff3c7");
+    haze(c, x + 95, 118, 120, "#ffcb698c");
+  }
+  c.fillStyle = "#faf1d8";
+  c.fillRect(553, 147, 394, 178);
+  c.strokeStyle = "#1e3036";
+  c.lineWidth = 7;
+  c.strokeRect(553, 147, 394, 178);
+  c.fillStyle = "#225a55";
+  c.fillRect(554, 270, 392, 24);
+  c.fillStyle = "#15272c";
+  c.textAlign = "center";
+  c.font = "bold 48px sans-serif";
+  c.fillText(routes[route].kanji, 750, 208);
+  c.font = "bold 29px sans-serif";
+  c.fillText(routes[route].to.toUpperCase(), 750, 252);
+  return c.canvas;
+}
+
+export type ViewState = {
+  route: number;
+  period: string;
+  season: number;
+  rain: boolean;
+  snow: boolean;
+  lamp: boolean;
+  paused: boolean;
+  speed: number;
+  seconds: number;
+};
+export function scenery(
+  v: Pick<ViewState, "period" | "rain" | "season" | "route">,
+) {
+  const p =
+    v.period === "Cozy night"
+      ? palettes.night
+      : v.period === "Golden hour"
+        ? palettes.dusk
+        : v.period === "Morning light"
+          ? palettes.dawn
+          : palettes.day;
+  const background = sky(p, v.rain),
+    far = ridge(p, v.route, false, v.season),
+    hills = ridge(p, v.route, true, v.season);
+  const buildings = town(p, v.route),
+    trees = trackside(p, v.route),
+    station = platform(p, v.route);
+  const rand = seeded(13);
+  const drops = Array.from({ length: 630 }, () => ({
+    x: rand() * 1500,
+    y: rand() * H,
+    r: rand() * 3 + 0.6,
+    v: rand(),
+  }));
+  return (c: Brush, state: ViewState, t: number, distance: number) => {
+    const width = (c.canvas.width * H) / c.canvas.height;
+    c.save();
+    c.scale(c.canvas.height / H, c.canvas.height / H);
+    const offset = Math.max(0, 877 - width * 0.65);
+    for (let x = -offset; x < width; x += W) c.drawImage(background, x, 0);
+    function scroll(pic: HTMLCanvasElement, rate: number) {
+      for (let x = -((distance * rate) % W); x < width; x += W)
+        c.drawImage(pic, x, 0);
+    }
+    scroll(far, 2);
+    scroll(hills, 7);
+    scroll(buildings, 21);
+    const arrival = Math.max(0, 1 - state.seconds / 8);
+    if (arrival < 0.15) {
+      c.save();
+      c.globalAlpha = 1 - arrival / 0.15;
+      scroll(trees, 131);
+      const x = width - ((distance * 304 + 200) % (width + 350));
+      if (x > -80) {
+        c.fillStyle = p[6];
+        c.fillRect(x, 0, 13, H);
+        c.fillRect(x - 58, 53, 130, 7);
+        for (let i = 0; i < 3; i++) c.fillRect(x - 40 + i * 40, 38, 7, 18);
+      }
+      for (let i = 0; i < 2; i++) {
+        stroke(c, 0, 42 + i * 11, width, 48 + i * 11, 1.6, "#0913209c");
+        stroke(c, 0, 481 + i * 37, width, 481 + i * 37, 7, p[6]);
+      }
+      const cycle = distance % 84;
+      if (cycle > 65 && cycle < 72) {
+        c.globalAlpha *= Math.min(1, (cycle - 65) * 2, (72 - cycle) * 2);
+        c.fillStyle = "#0a0f19";
+        c.fillRect(0, 0, width, H);
+        for (let j = 0; j < 4; j++) {
+          const lamp = j * 610 - ((distance * 575) % 610);
+          haze(c, lamp, 164, 129, "#ffb54e61");
+          stroke(c, lamp - 23, 164, lamp + 23, 164, 5, "#ffd796");
+        }
+      }
+      c.restore();
+    }
+    if (arrival > 0) {
+      const length = Math.max(1500, width);
+      c.drawImage(
+        station,
+        (width - length) / 2 + ((width + length) / 2) * (1 - arrival) ** 2,
+        0,
+        length,
+        H,
+      );
+    }
+    if (state.lamp) {
+      haze(c, 38, 195, 262, "#ffc27339");
+      for (const x of [120, width - 210]) oval(c, x, 88, 74, 7, "#ffeac61c");
+    }
+    if (state.rain || state.snow) {
+      for (const d of drops) {
+        const x =
+          ((d.x / 1500) * width + width - ((distance * d.v * 6) % width)) %
+          width;
+        const y = (d.y + t * (state.snow ? 68 : d.v > 0.75 ? 64 : 2) * d.v) % H;
+        if (state.snow) {
+          oval(c, x, y, d.r, d.r, "#fffaffaa");
+          continue;
+        }
+        if (d.v > 0.75)
+          stroke(c, x, y, x + 4, y - d.r * 7, d.r * 0.86, "#d3eaff34");
+        oval(c, x, y, d.r, d.r * 1.32, "#06162e8c");
+        oval(c, x, y + d.r * 0.57, d.r * 0.79, d.r * 0.58, "#d4e8ff75");
+        oval(
+          c,
+          x - d.r * 0.35,
+          y - d.r * 0.65,
+          d.r * 0.39,
+          d.r * 0.34,
+          "#fff9eec5",
+        );
+      }
+    }
+    c.restore();
+  };
+}

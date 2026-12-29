@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { armBell, bell } from "./audio";
 import { readJSON, readNumber, storage, saveStorage } from "./preferences";
+import { isRoute, issueTicket, routes, ticketBook } from "./journey";
 
 type History = Record<
   string,
@@ -14,7 +15,13 @@ export function localDate(ms: number) {
     String(d.getDate()).padStart(2, "0"),
   ].join("-");
 }
-type TimerState = { end: number; left: number; rest: boolean };
+type TimerState = {
+  end: number;
+  left: number;
+  rest: boolean;
+  route?: number;
+  arrived?: number;
+};
 function loadTimer(duration: number): TimerState {
   try {
     const t = JSON.parse(storage("timer") || "null");
@@ -26,7 +33,13 @@ function loadTimer(duration: number): TimerState {
       t.left >= 0 &&
       t.left <= 120 * 60
     )
-      return { end: t.end, left: t.left || duration, rest: t.rest === true };
+      return {
+        end: t.end,
+        left: t.left || duration,
+        rest: t.rest === true,
+        route: isRoute(t.route) ? t.route : undefined,
+        arrived: isRoute(t.arrived) ? t.arrived : undefined,
+      };
   } catch {}
   return { end: 0, left: duration, rest: false };
 }
@@ -37,7 +50,13 @@ const format = (n: number) =>
   ":" +
   (n % 60).toString().padStart(2, "0");
 
-export function useTimer(notify: (message: string) => void) {
+export function useTimer(
+  notify: (message: string) => void,
+  trainRoute?: number,
+) {
+  const [tickets, setTickets] = useState(() =>
+    ticketBook(readJSON("tickets", [])),
+  );
   const [minutes, setMinutes] = useState(() => readNumber("focus", 25, 1, 120));
   const [breakTime, setBreakTime] = useState(() =>
     readNumber("break", 0, 0, 30),
@@ -62,7 +81,8 @@ export function useTimer(notify: (message: string) => void) {
     ? Math.max(0, Math.ceil((timer.end - now) / 1000))
     : timer.left;
   const running = !!timer.end;
-  const started = running || timer.rest || left !== duration;
+  const started =
+    running || timer.rest || left !== duration || timer.route !== undefined;
   const label = format(left);
 
   useEffect(() => {
@@ -90,7 +110,18 @@ export function useTimer(notify: (message: string) => void) {
   useEffect(() => saveStorage("timer", JSON.stringify(timer)), [timer]);
   useEffect(() => {
     if (timer.end && !left) {
+      const arrival = !timer.rest ? timer.route : undefined;
+      const arrived = arrival ?? timer.arrived;
       if (!timer.rest) {
+        if (arrival !== undefined) {
+          const book = issueTicket(ticketBook(readJSON("tickets", tickets)), {
+            route: arrival,
+            minutes,
+            end: timer.end,
+          });
+          saveStorage("tickets", JSON.stringify(book));
+          setTickets(book);
+        }
         const date = localDate(timer.end),
           log = readJSON<History>("history", history);
         const day = log[date] ?? { minutes: 0, sessions: 0, last: 0 };
@@ -110,14 +141,20 @@ export function useTimer(notify: (message: string) => void) {
       }
       const end = timer.end + breakTime * 60000;
       if (!timer.rest && breakTime && end > Date.now()) {
-        setTimer({ end, left: breakTime * 60, rest: true });
-        notify("Focus complete. Your break has started.");
-      } else {
-        setTimer({ end: 0, left: duration, rest: false });
+        setTimer({ end, left: breakTime * 60, rest: true, arrived });
         notify(
-          timer.rest || breakTime
-            ? "Break complete."
-            : "Focus complete. Take a break.",
+          arrival !== undefined
+            ? "Arrived in " + routes[arrival].to + " · Break started"
+            : "Focus complete. Your break has started.",
+        );
+      } else {
+        setTimer({ end: 0, left: duration, rest: false, arrived });
+        notify(
+          arrival !== undefined
+            ? "Arrived in " + routes[arrival].to + " · Ticket saved"
+            : timer.rest || breakTime
+              ? "Break complete."
+              : "Focus complete. Take a break.",
         );
       }
     }
@@ -132,6 +169,10 @@ export function useTimer(notify: (message: string) => void) {
     setNow(at);
     setTimer({
       ...timer,
+      route: timer.rest
+        ? undefined
+        : (timer.route ?? (running ? undefined : trainRoute)),
+      arrived: timer.rest ? timer.arrived : undefined,
       end: running ? 0 : at + left * 1000,
       left: running ? Math.max(1, Math.ceil((timer.end - at) / 1000)) : left,
     });
@@ -151,6 +192,15 @@ export function useTimer(notify: (message: string) => void) {
     setBreakTime(n);
   }
   return {
+    tickets,
+    left,
+    end: timer.end,
+    route: timer.route,
+    arrived: timer.arrived,
+    joinTrain: () => {
+      if (!timer.rest && trainRoute !== undefined)
+        setTimer({ ...timer, route: trainRoute });
+    },
     chime,
     toggleChime,
     history,

@@ -21,10 +21,9 @@ Tap or drag the water in Koi Pond to send ripples through the reflections.
   - Playback controls are built into the turntable lid. Select Vinyl to bring it back into view. The mixer controls ambient sound, including vinyl crackle. Close the lid, leave Cabin or let the sleep timer expire to stop playback.
   - **Journal** opens from the notebook or books. Notes and the reading list stay in this browser.
   - **Room** lets you customize the lights, cat name and postcard, switch on snowfall, and control the fireplace and outdoor sounds. Try thunder for distant lightning. Reduced motion disables flashes.
-- **Greenhouse** — Tap the empty pot to plant a seed. Tap a plant to water it, or use Water to tend all five pots. Each watering and each completed focus minute in any scene adds one drop. Blue cosmos unlocks at 25 total focus minutes and moonflower at 60.
-  - Drag one pot onto another to swap them. Open Plant to change pot colors, move pots or replace a flower.
-  - Tap the butterfly, ladybug and snail to add them to the Journal. Your blooms, visitors and pot arrangement stay in this browser.
-  - Rain adds moving droplets and rain sounds. Try night lighting for warm fairy lights.
+- **Midnight Train** — Open Journey to choose city lights from Tokyo to Kyoto, an alpine valley from Matsumoto to Nagano, or the coast from Kamakura to Enoshima. The scenery is imagined and the trip lasts as long as your focus session.
+  - Choose a duration and depart, or join an active focus session. Duration changes apply to the shared focus timer. Pause and resume with `T`. Switching scenes keeps the trip running. Finish to collect a dated ticket under Journey → Tickets.
+  - Tap the window to lower the blind, the lamp to dim the compartment, the cup for fresh coffee or the notebook to write. The train starts at night and remembers its own lighting setting.
 - **Garden** — Drag to rake the sand or tap to leave small tooth marks. Tap Rake to cycle widths `×3` / `×5` / `×7`. Choose Stylus to tap for rings or hold for a bloom. Use Smooth to level the sand. Flick a stone to throw it, or pause before releasing to place it gently. Choose a sand texture in the bottom left menu.
 ## Features
 
@@ -43,7 +42,7 @@ Press `H` to hide controls, `M` for sound, `T` for the focus timer, `C` for the 
 
 ### Storage and weather
 
-Tasks, focus history, koi names, plant growth, city selection and preferences are saved in this browser. Clearing site data removes them. Live weather is optional. City searches and selected coordinates go to [Open-Meteo](https://open-meteo.com/). The app refreshes conditions every 15 minutes while open. The free API is for non-commercial use. Review the [provider terms](https://open-meteo.com/en/terms) before a commercial deployment.
+Tasks, focus history, koi names, train tickets, travel notes, city selection and preferences are saved in this browser. Clearing site data removes them. Live weather is optional. City searches and selected coordinates go to [Open-Meteo](https://open-meteo.com/). The app refreshes conditions every 15 minutes while open. The free API is for non-commercial use. Review the [provider terms](https://open-meteo.com/en/terms) before a commercial deployment.
 
 ## Getting started
 
@@ -64,7 +63,7 @@ npm run preview
 - [React](https://react.dev/) 19 & [TypeScript](https://www.typescriptlang.org/)
 - [Vite](https://vite.dev/) 8
 - [Three.js](https://threejs.org/) (Cabin)
-- HTML5 Canvas 2D (Koi Pond, Greenhouse and Garden)
+- HTML5 Canvas 2D (Koi Pond, Midnight Train and Garden)
 - Web Audio API (procedural sound & ambient playback)
 - [Lucide](https://lucide.dev/) icons
 
@@ -85,9 +84,11 @@ npm run preview
 │   ├── audio.ts         # Ambient playback & procedural Web Audio synthesis
 │   ├── pond*.ts         # Koi Pond rendering, koi AI, shoals & sky variant
 │   ├── room.ts          # 3D Cabin study scene
-│   ├── LittleGreenhouse.tsx # Potting bench, seed box and collection journal
-│   ├── greenhouse*.ts   # Flowers, visitors and persistent growth
-│   ├── glasshouse.ts    # Greenhouse scenery and lighting
+│   ├── Train.tsx        # Compartment controls, journal and tickets
+│   ├── Carriage.tsx     # SVG illustrations for the desk objects
+│   ├── train.css        # Responsive carriage, lighting and route sign
+│   ├── journey.ts       # Routes and ticket storage helpers
+│   ├── trainView.ts     # Passing landscape and arrival platform
 │   ├── river.ts         # Retained 3D River scene, hidden from the picker
 │   └── garden*.ts       # Interactive Zen sand garden
 └── index.html

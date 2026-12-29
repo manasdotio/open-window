@@ -7,6 +7,7 @@
   "vinyl",
   "hearth",
   "surf",
+  "rails",
 ] as const;
 export type Sound = (typeof sounds)[number];
 const levels = new Map<Sound, number>();
@@ -46,7 +47,13 @@ export function setCabinAcoustics(open: boolean, intensity: number) {
     if (active.has(kind)) setLevel(kind, levels.get(kind) ?? 0.65);
   }
 }
+let moving = true;
+export function setRailMotion(value: boolean) {
+  moving = value;
+  if (active.has("rails")) setLevel("rails", levels.get("rails") ?? 0.52);
+}
 function outsideGain(kind: Sound) {
+  if (kind === "rails" && !moving) return 0;
   return windowOpen && ["birds", "rain", "wind", "thunder"].includes(kind)
     ? 1.45
     : 1;
@@ -255,6 +262,33 @@ function loadSound(path: string) {
 }
 
 const requests = new Map<Sound, number>();
+
+// Filtered rolling noise and the two wheelsets crossing a rail joint.
+function railNoise(ctx: AudioContext) {
+  const rate = ctx.sampleRate;
+  const buf = ctx.createBuffer(2, rate * 8, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buf.getChannelData(ch);
+    let low = 0,
+      body = 0,
+      air = 0;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / rate,
+        noise = Math.random() * 2 - 1;
+      low += (noise - low) * Math.min(1, 360 / rate);
+      body += (noise - body) * Math.min(1, 1420 / rate);
+      air += (noise - air) * Math.min(1, 8300 / rate);
+      const phase = (t + 0.003 * ch) % 0.8;
+      const bump =
+        Math.exp(-phase * 22) + 0.72 * Math.exp(-((phase + 0.65) % 0.8) * 22);
+      data[i] =
+        (low * 1.34 + body * 0.21 + air * 0.016) *
+          (0.83 + 0.14 * Math.cos(t * Math.PI * 0.75)) +
+        bump * (body * 1.32 + air * 0.18);
+    }
+  }
+  return buf;
+}
 export async function ambience(kind: Sound, on: boolean, scene = "pond") {
   const pond = scene === "pond";
   const request = (requests.get(kind) ?? 0) + 1;
@@ -278,7 +312,9 @@ export async function ambience(kind: Sound, on: boolean, scene = "pond") {
   if (requests.get(kind) !== request) return;
   let buffer: AudioBuffer;
   let glassBuffer: AudioBuffer | undefined;
-  if (kind === "rain" && scene === "cabin") {
+  if (kind === "rails") {
+    buffer = railNoise(context);
+  } else if (kind === "rain" && scene === "cabin") {
     [buffer, glassBuffer] = await Promise.all([
       loadSound("/rain-room.mp3"),
       loadSound("/rain-glass.mp3"),
@@ -287,7 +323,7 @@ export async function ambience(kind: Sound, on: boolean, scene = "pond") {
   } else if (kind !== "vinyl" && !(kind === "stream" && scene === "river")) {
     const path =
       kind === "rain"
-        ? `/${scene === "pond" ? "pond" : ["window", "fireplace"].includes(scene) ? "cabin" : "river"}-rain.mp3`
+        ? `/${scene === "pond" ? "pond" : ["window", "fireplace", "train"].includes(scene) ? "cabin" : "river"}-rain.mp3`
         : kind === "stream"
           ? "/pond-water.mp3"
           : `/${kind}.mp3`;
