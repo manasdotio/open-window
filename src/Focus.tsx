@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { Plus, X, Clock, RotateCcw } from "lucide-react";
+import {
+  Plus,
+  X,
+  Clock,
+  RotateCcw,
+  Timer,
+  ListChecks,
+  Sprout,
+  History,
+} from "lucide-react";
 import { Tree } from "./CanvasWorld";
 import { localDate, type useTimer } from "./useTimer";
 import { readJSON, saveStorage } from "./preferences";
@@ -31,66 +40,91 @@ export function Focus({
   );
   return (
     <>
-      <button className="master" onClick={clock}>
-        <Clock />
-        Clock screensaver
-      </button>
-      <details>
-        <summary>Timer settings · {timer.minutes} min</summary>
-        <label>
-          Session length
-          <span className="duration">
-            <input
-              key={timer.minutes}
-              type="number"
-              min={1}
-              max={120}
-              defaultValue={timer.minutes}
-              disabled={timer.started}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") event.currentTarget.blur();
-              }}
-              onBlur={(event) => {
-                const input = event.currentTarget;
-                if (input.validity.valid && input.value)
-                  timer.changeMinutes(input.valueAsNumber);
-                else input.value = String(timer.minutes);
-              }}
-            />{" "}
-            min
-          </span>
-        </label>
-        <label>
-          Automatic break
-          <select
-            value={timer.breakTime}
-            onChange={(e) => timer.changeBreak(Number(e.target.value))}
-          >
-            {[0, 5, 10, 15, 20, 30].map((n) => (
-              <option key={n} value={n}>
-                {n ? n + " min" : "Off"}
-              </option>
-            ))}
-          </select>
-        </label>
-        {timer.started && (
-          <button className="master" onClick={timer.reset}>
-            <RotateCcw />
-            Reset timer
-          </button>
-        )}
+      <h3>
+        <Timer /> Session
+      </h3>
+      <div className="settings-group">
+        <details>
+          <summary>
+            <Timer /> Timer settings · {timer.minutes} min
+          </summary>
+          <label>
+            Session length
+            <span className="duration">
+              <input
+                key={timer.minutes}
+                type="number"
+                min={1}
+                max={120}
+                defaultValue={timer.minutes}
+                disabled={timer.started}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
+                onBlur={(event) => {
+                  const input = event.currentTarget;
+                  if (input.validity.valid && input.value)
+                    timer.changeMinutes(input.valueAsNumber);
+                  else input.value = String(timer.minutes);
+                }}
+              />{" "}
+              min
+            </span>
+          </label>
+          <label>
+            Automatic break
+            <select
+              value={timer.breakTime}
+              onChange={(e) => timer.changeBreak(Number(e.target.value))}
+            >
+              {[0, 5, 10, 15, 20, 30].map((n) => (
+                <option key={n} value={n}>
+                  {n ? n + " min" : "Off"}
+                </option>
+              ))}
+            </select>
+          </label>
+          {timer.started && (
+            <button className="master" onClick={timer.reset}>
+              <RotateCcw />
+              Reset timer
+            </button>
+          )}
 
-        <label>
-          Completion chime
-          <input
-            type="checkbox"
-            checked={timer.chime}
-            onChange={timer.toggleChime}
-          />
-        </label>
-        <small>Chimes play independently of ambient sound.</small>
-      </details>
-      <h3>Tasks</h3>
+          <label>
+            Completion chime
+            <input
+              type="checkbox"
+              checked={timer.chime}
+              onChange={timer.toggleChime}
+            />
+          </label>
+          <small>Chimes play independently of ambient sound.</small>
+        </details>
+        <details>
+          <summary>
+            <History /> Focus history · {timer.history[today]?.minutes ?? 0} min
+            today
+          </summary>
+          {!history.length && (
+            <small>Finish a session to record your first day.</small>
+          )}
+          {history.map(([day, info]) => (
+            <div key={day} className="history">
+              <time>{day}</time>
+              <span>{info.sessions} × focus</span>
+              <strong>{info.minutes} min</strong>
+            </div>
+          ))}
+        </details>
+        <button className="space" onClick={clock}>
+          <Clock />
+          Clock screensaver
+        </button>
+      </div>
+      <h3>
+        <ListChecks /> Tasks
+      </h3>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -134,40 +168,31 @@ export function Focus({
           </button>
         </div>
       ))}
-      <h3>My bonsai</h3>
-      <div className="growth">
-        <Tree growth={timer.growth} season={season} />
-        <span>
-          {timer.growth} min of focus
-          <small>Each finished session grows your tree.</small>
-        </span>
+      <h3>
+        <Sprout /> My bonsai
+      </h3>
+      <div className="settings-group">
+        <div className="growth">
+          <Tree growth={timer.growth} season={season} />
+          <span>
+            {timer.growth} min of focus
+            <small>Each finished session grows your tree.</small>
+          </span>
+        </div>
+        <label>
+          Place tree
+          <select
+            value={tree}
+            onChange={(e) => setTree(Number(e.target.value))}
+          >
+            {["Preview only", "Cabin", "Garden", "Both"].map((n, i) => (
+              <option key={i} value={i}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
-      <label>
-        Place tree
-        <select value={tree} onChange={(e) => setTree(Number(e.target.value))}>
-          {["Preview only", "Cabin", "Garden", "Both"].map((n, i) => (
-            <option key={i} value={i}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <details>
-        <summary>
-          Focus history · {timer.history[today]?.minutes ?? 0} min today
-        </summary>
-        {!history.length && (
-          <small>Finish a session to record your first day.</small>
-        )}
-        {history.map(([day, info]) => (
-          <div key={day} className="history">
-            <time>{day}</time>
-            <span>{info.sessions} × focus</span>
-            <strong>{info.minutes} min</strong>
-          </div>
-        ))}
-      </details>
     </>
   );
 }

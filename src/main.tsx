@@ -8,6 +8,7 @@ import { Logo } from "./Logo";
 import { Train, TrainControls } from "./Train";
 import { routes } from "./journey";
 import {
+  Koi,
   Feed,
   Rain,
   Water,
@@ -51,7 +52,8 @@ import {
   SlidersHorizontal,
   Bookmark,
   Keyboard,
-  Fish,
+  Monitor,
+  PanelsTopLeft,
   X,
   Timer,
   Play,
@@ -68,6 +70,7 @@ import { Spaces, type Space } from "./Spaces";
 import { useHud } from "./useHud";
 import { InstallButton } from "./InstallButton";
 import { NewTabPreference } from "./NewTabPreference";
+import { nativeRate } from "./frameRate";
 import { useFrameRate } from "./FrameRateSetting";
 import { useSceneSleep } from "./useSceneSleep";
 import { useTimer } from "./useTimer";
@@ -587,9 +590,13 @@ function App() {
         />
       )}
       {extra && !sleeping && <CanvasWorld key={scene} {...env} />}
-      {train && <Train {...env} {...ride} sleeping={sleeping} onReady={dismissSplash} />}
+      {train && (
+        <Train {...env} {...ride} sleeping={sleeping} onReady={dismissSplash} />
+      )}
       {!sleeping && !pond && !train && <Atmosphere {...env} />}
-      {showGarden && !!(tree & 2) && <Tree growth={timer.growth} season={season} />}
+      {showGarden && !!(tree & 2) && (
+        <Tree growth={timer.growth} season={season} />
+      )}
       {clock && <ClockFace now={timer.now} close={() => setClock(false)} />}
       <header>
         <div className="brand">
@@ -714,148 +721,165 @@ function App() {
             />
           ) : (
             <>
-              {pond && <h3>Koi Pond</h3>}
               {pond && (
-                <label>
-                  Small fish
-                  <select
-                    value={schools}
-                    onChange={(e) => setSchools(Number(e.target.value))}
-                  >
-                    {["Off", "1 school", "2 schools", "3 schools"].map(
-                      (label, i) => (
-                        <option key={i} value={i}>
-                          {label}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                </label>
-              )}
-              {pond && (
-                <details>
-                  <summary>
-                    <Fish />
-                    Name your koi
-                  </summary>
-                  <label>
-                    Koi
-                    <select
-                      value={editing}
-                      onChange={(e) => {
-                        selectName(e.target.value);
-                        setRename("");
-                      }}
-                    >
-                      {koiNames.map((name) => (
-                        <option value={name} key={name}>
-                          {aliases[name] || name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const next = { ...aliases, [editing]: rename.trim() };
-                      setAliases(next);
-                      saveStorage("koiNames", JSON.stringify(next));
-                      setRename("");
-                      setNotice("Koi name saved");
-                    }}
-                  >
-                    <input
-                      maxLength={16}
-                      value={rename}
-                      onChange={(e) => setRename(e.target.value)}
-                      placeholder={aliases[editing] || editing}
-                      aria-label="New koi name"
-                    />
-                    <button disabled={!rename.trim() && !aliases[editing]}>
-                      {rename.trim() ? "Save" : "Reset"}
-                    </button>
-                  </form>
-                  <small>Tap a koi in the pond to select it here.</small>
-                </details>
-              )}
-              <h3>Display</h3>
-              <label>
-                Show hints
-                <input type="checkbox" checked={hints} onChange={toggleHints} />
-              </label>
-              <label>
-                Fade controls after 5s
-                <input type="checkbox" checked={auto} onChange={toggleAuto} />
-              </label>
-              {frameRate.setting}
-              <small>
-                {frameRate.fps
-                  ? "Higher limits make motion smoother and use more power."
-                  : "Auto uses the default frame rate for each scene."}
-              </small>
-              <label>
-                Animation speed
-                <input
-                  aria-label="Animation speed"
-                  type="range"
-                  min="25"
-                  max="175"
-                  step="5"
-                  value={speed}
-                  onChange={(e) => setSpeed(+e.target.value)}
-                />
-                <output>{speed}%</output>
-              </label>
-              <h3>Preferences</h3>
-              {import.meta.env.MODE === "extension" && (
                 <>
-                  <NewTabPreference />
-                  <button
-                    className="master"
-                    onClick={() =>
-                      window.frameElement?.dispatchEvent(new Event("openwindow:clock"))
-                    }
-                  >
-                    Return to the clock
-                  </button>
+                  <h3>
+                    <Koi /> Koi Pond
+                  </h3>
+                  <div className="settings-group">
+                    <label>
+                      Small fish
+                      <select
+                        value={schools}
+                        onChange={(e) => setSchools(Number(e.target.value))}
+                      >
+                        {["Off", "1 school", "2 schools", "3 schools"].map(
+                          (label, i) => (
+                            <option key={i} value={i}>
+                              {label}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                    <details>
+                      <summary>Name your koi</summary>
+                      <label>
+                        Koi
+                        <select
+                          value={editing}
+                          onChange={(e) => {
+                            selectName(e.target.value);
+                            setRename("");
+                          }}
+                        >
+                          {koiNames.map((name) => (
+                            <option value={name} key={name}>
+                              {aliases[name] || name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const next = { ...aliases, [editing]: rename.trim() };
+                          setAliases(next);
+                          saveStorage("koiNames", JSON.stringify(next));
+                          setRename("");
+                          setNotice("Koi name saved");
+                        }}
+                      >
+                        <input
+                          maxLength={16}
+                          value={rename}
+                          onChange={(e) => setRename(e.target.value)}
+                          placeholder={aliases[editing] || editing}
+                          aria-label="New koi name"
+                        />
+                        <button disabled={!rename.trim() && !aliases[editing]}>
+                          {rename.trim() ? "Save" : "Reset"}
+                        </button>
+                      </form>
+                      <small>Tap a koi in the pond to select it here.</small>
+                    </details>
+                  </div>
                 </>
               )}
-              <Weather weather={weather} />
-              <details>
-                <summary>
-                  <Keyboard />
-                  Keyboard shortcuts
-                </summary>
-                {(Object.keys(keys) as Shortcut[]).map((k) => (
-                  <label key={k}>
-                    {
-                      {
-                        hide: "Hide controls",
-                        clock: "Clock",
-                        sound: "Mute",
-                        timer: "Focus timer",
-                        fullscreen: "Full screen",
-                        next: "Next scene",
-                      }[k]
-                    }
-                    <select
-                      value={keys[k]}
-                      onChange={(e) => bind(k, e.target.value)}
-                    >
-                      {Array.from("abcdefghijklmnopqrstuvwxyz").map(
-                        (letter) => (
-                          <option value={letter} key={letter}>
-                            {letter.toUpperCase()}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                ))}
+              <h3>
+                <Monitor /> Display
+              </h3>
+              <div className="settings-group">
+                <label>
+                  Show hints
+                  <input
+                    type="checkbox"
+                    checked={hints}
+                    onChange={toggleHints}
+                  />
+                </label>
+                <label>
+                  Fade controls after 5 seconds
+                  <input type="checkbox" checked={auto} onChange={toggleAuto} />
+                </label>
+                {frameRate.setting}
                 <small>
-                  Choosing a key already in use swaps the two shortcuts.
+                  {frameRate.fps === nativeRate
+                    ? "Native follows your display refresh rate when possible."
+                    : frameRate.fps
+                      ? "Lower frame rates use less power."
+                      : "Auto uses the default frame rate for each scene."}
                 </small>
-              </details>
+                <label>
+                  Animation speed
+                  <input
+                    aria-label="Animation speed"
+                    type="range"
+                    min="25"
+                    max="175"
+                    step="5"
+                    value={speed}
+                    onChange={(e) => setSpeed(+e.target.value)}
+                  />
+                  <output>{speed}%</output>
+                </label>
+              </div>
+              <h3>
+                <SlidersHorizontal /> Preferences
+              </h3>
+              <div className="settings-group">
+                {import.meta.env.MODE === "extension" && (
+                  <>
+                    <NewTabPreference />
+                    <button
+                      className="space"
+                      onClick={() =>
+                        window.frameElement?.dispatchEvent(
+                          new Event("openwindow:clock"),
+                        )
+                      }
+                    >
+                      <PanelsTopLeft /> Return to the clock
+                    </button>
+                  </>
+                )}
+                <Weather weather={weather} />
+                <details className="shortcuts">
+                  <summary>
+                    <Keyboard />
+                    Keyboard shortcuts
+                  </summary>
+                  {(Object.keys(keys) as Shortcut[]).map((k) => (
+                    <label key={k}>
+                      {
+                        {
+                          hide: "Hide controls",
+                          clock: "Clock",
+                          sound: "Mute",
+                          timer: "Focus timer",
+                          fullscreen: "Full screen",
+                          next: "Next scene",
+                        }[k]
+                      }
+                      <select
+                        value={keys[k]}
+                        onChange={(e) => bind(k, e.target.value)}
+                      >
+                        {Array.from("abcdefghijklmnopqrstuvwxyz").map(
+                          (letter) => (
+                            <option value={letter} key={letter}>
+                              {letter.toUpperCase()}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                  ))}
+                  <small>
+                    Choosing a key already in use swaps the two shortcuts.
+                  </small>
+                </details>
+              </div>
               {import.meta.env.MODE !== "extension" && <InstallButton />}
               <small className="shortcut-help">
                 <kbd>{keys.hide.toUpperCase()}</kbd> Hide or show controls

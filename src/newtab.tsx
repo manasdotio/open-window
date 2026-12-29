@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Pause, Play, RotateCcw, Settings } from "lucide-react";
+import {
+  Pause,
+  Play,
+  RotateCcw,
+  Settings,
+  X,
+  Timer,
+  Monitor,
+} from "lucide-react";
 import { Logo } from "./Logo";
 import { Cabin, Koi, Lotus, Railcar } from "./Illustration";
 import { NewTabPreference } from "./NewTabPreference";
@@ -40,37 +48,56 @@ function Clock({ enter }: { enter: () => void }) {
           <Settings />
         </button>
         <section id="options" popover="auto" aria-label="New tab settings">
-          <h2>New tab</h2>
-          <NewTabPreference />
-          <p>Leave this off for a still background that uses less power.</p>
-          {frameRate.setting}
-          <label>
-            Focus minutes
-            <input
-              key={timer.minutes}
-              type="number"
-              min="1"
-              max="120"
-              disabled={timer.started}
-              defaultValue={timer.minutes}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
-              }}
-              onBlur={({ currentTarget: input }) => {
-                if (input.value && input.validity.valid)
-                  timer.changeMinutes(input.valueAsNumber);
-                else input.value = String(timer.minutes);
-              }}
-            />
-          </label>
-          <label>
-            Completion chime
-            <input
-              type="checkbox"
-              checked={timer.chime}
-              onChange={timer.toggleChime}
-            />
-          </label>
+          <div className="options-heading">
+            <h2>New tab settings</h2>
+            <button
+              aria-label="Close settings"
+              popoverTarget="options"
+              popoverTargetAction="hide"
+            >
+              <X />
+            </button>
+          </div>
+          <h3>
+            <Monitor /> Display
+          </h3>
+          <div className="settings-group">
+            <NewTabPreference />
+            <small>Leave off to start with the clock and save power.</small>
+            {frameRate.setting}
+          </div>
+          <h3>
+            <Timer /> Focus
+          </h3>
+          <div className="settings-group">
+            <label>
+              Focus minutes
+              <input
+                key={timer.minutes}
+                type="number"
+                min="1"
+                max="120"
+                disabled={timer.started}
+                defaultValue={timer.minutes}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+                onBlur={({ currentTarget: input }) => {
+                  if (input.value && input.validity.valid)
+                    timer.changeMinutes(input.valueAsNumber);
+                  else input.value = String(timer.minutes);
+                }}
+              />
+            </label>
+            <label>
+              Completion chime
+              <input
+                type="checkbox"
+                checked={timer.chime}
+                onChange={timer.toggleChime}
+              />
+            </label>
+          </div>
         </section>
       </header>
       <section className="center" aria-label="Clock and focus timer">

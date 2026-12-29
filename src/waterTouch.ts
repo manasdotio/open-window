@@ -58,15 +58,25 @@ export const waveShader = `
      float age=hit.z;
      vec2 delta=position-hit.xy;
      float d=length(delta);
-     float crest=6.+age*122.;
+     // The initial depression rebounds before the travelling crest clears it.
+     vec2 radial=delta/max(d,1.);
+     if(age<.42 && d<38.){
+       float u=d/(8.+age*17.);
+       float rebound=cos(23.*age)*exp(-age*6.)*(1.-smoothstep(.28,.42,age));
+       slope-=radial*u*exp(-u*u*.65)*rebound*hit.w*2.2;
+     }
+     float crest=4.+age*122.;
      float spread=11.+age*29.;
      float q=d-crest+dot(drift,delta/max(d,1.))*min(1.6,age*2.);
      if(q>spread*1.7||q< -spread*2.4)continue;
      float envelope=exp(-q*q/(spread*spread)*1.22);
      float phase=q*(.313-.078*q/spread);
      float shape=cos(phase)*.84+.16*cos(phase*2.-.45);
-     float attenuation=(1.-smoothstep(.85,2.3,age))/(1.+age*1.65);
+     float attenuation=smoothstep(0.,.075,age)*(1.-smoothstep(.85,2.3,age))/(1.+age*1.65);
      slope+=delta/max(d,5.)*shape*envelope*attenuation*hit.w;
+     // A weaker, delayed wave follows the water falling back into the cavity.
+     float tail=(q+18.)/(8.+age*9.);
+     slope-=radial*tail*exp(-tail*tail)*smoothstep(.12,.24,age)*attenuation*hit.w;
    }
    return slope;
  }
@@ -118,9 +128,9 @@ function createLens() {
      vec2 bend=slope*7.2/(1.+steep*1.12);
      vec3 color=texture(scene,uv+bend/extent).rgb;
      float light=dot(slope,vec2(-.47,-.88));
-     float gleam=smoothstep(.12,.63,light);
+     float gleam=smoothstep(.27,.52,light)*(1.-smoothstep(.54,.94,light));
      color*=1.+min(light,0.)*.68;
-     color=mix(color,vec3(.83,.966,1.),clamp(steep*.18+max(light,0.)*.39+gleam*.43,0.,.86));
+     color=mix(color,vec3(.83,.966,1.),clamp(steep*.07+max(light,0.)*.32+gleam*.52,0.,.86));
      result=vec4(color,1.);
    }`,
   );
@@ -192,6 +202,47 @@ function createLens() {
   };
 }
 let lens: ReturnType<typeof createLens> | undefined;
+// Project a few beads above the surface, then let each landing leave a ring.
+function drawDroplets(c: CanvasRenderingContext2D, touch: WaterTouch, scale: number) {
+  c.save();
+  c.scale(scale, scale);
+  const { waves } = touch;
+  for (let i = 0; i < touch.count * 4; i += 4) {
+    const age = waves[i + 2];
+    if (waves[i + 3] < 0.9 || age > 0.72) continue;
+    const angle = waves[i] * 0.37 + waves[i + 1] * 0.21;
+    for (let j = 0; j < 4; j++) {
+      const a = angle + j * 2.4;
+      const flight = 0.24 + j * 0.055;
+      const t = Math.min(1, age / flight);
+      const radius = (18 + 4 * j) * t;
+      const x = waves[i] + Math.cos(a) * radius;
+      const y = waves[i + 1] + Math.sin(a) * radius;
+      const height = 480 * flight * flight * t * (1 - t);
+      if (t < 1) {
+        c.globalAlpha = 0.8;
+        c.fillStyle = "#12485c";
+        c.beginPath();
+        c.arc(x, y - height, 1.7, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#edffff";
+        c.beginPath();
+        c.arc(x - 0.4, y - height - 0.6, 1.1, 0, Math.PI * 2);
+        c.fill();
+      } else if (age - flight < 0.3) {
+        const fade = (age - flight) / 0.3;
+        c.globalAlpha = 0.48 * (1 - fade);
+        c.strokeStyle = "#dcffff";
+        c.lineWidth = 1;
+        c.beginPath();
+        c.arc(x, y, 1 + 13 * fade, 0, Math.PI * 2);
+        c.stroke();
+      }
+    }
+  }
+  c.restore();
+}
+
 export function refract(
   c: CanvasRenderingContext2D,
   touch: WaterTouch,
@@ -203,6 +254,7 @@ export function refract(
   if (lens === undefined) lens = createLens();
   if (lens) {
     lens(c, touch, w, h, scale);
+    drawDroplets(c, touch, scale);
     return;
   }
   // Keep a shaded, dispersing wake on devices without WebGL.
@@ -235,4 +287,5 @@ export function refract(
     c.fillRect(waves[i] - r - 7, waves[i + 1] - r - 7, 2 * r + 14, 2 * r + 14);
   }
   c.restore();
+  drawDroplets(c, touch, scale);
 }

@@ -1,6 +1,8 @@
 @import "@fontsource-variable/nunito";
 @import "@fontsource/fraunces/latin-700.css";
 
+@import "./settings.css";
+
 * {
   box-sizing: border-box;
 }
@@ -117,7 +119,7 @@ nav,
 }
 nav {
   justify-self: center;
-  padding: 6px;
+  padding: 3px;
   gap: 0;
   border-radius: 42px;
 }
@@ -127,7 +129,7 @@ nav svg {
 }
 nav button {
   background: transparent;
-  padding: 8px 16px;
+  padding: 6px 12px;
 }
 nav button:hover {
   background: #e6ebcf;
@@ -135,44 +137,44 @@ nav button:hover {
 #options {
   inset: clamp(76px, 8vw, 100px) clamp(12px, 3vw, 38px) auto auto;
   margin: 0;
-  padding: 22px;
+  --accent: #316b59;
+  --ink: #303e38;
+  --line: #e3dccb;
+  color: var(--ink);
+  padding: 18px;
+  font-size: 14px;
   border: 0;
   border-radius: 20px;
-  width: min(350px, 92vw);
-  max-height: 75dvh;
+  width: min(390px, calc(100vw - 24px));
+  max-height: calc(100dvh - clamp(76px, 8vw, 100px) - 12px);
   box-shadow: 0 12px 50px #24170d52;
 }
+.options-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.options-heading button {
+  background: transparent;
+  box-shadow: none;
+  border: 1px solid var(--line);
+  padding: 8px;
+}
+.options-heading button:hover {
+  background: #e8eddf;
+}
 h2 {
-  margin: 0 0 16px;
+  margin: 0;
   font:
     700 24px "Fraunces",
     Georgia,
     serif;
 }
-label + label {
-  margin-top: 16px;
-}
-p {
-  font-size: 14px;
-  font-weight: 500;
-  margin: 6px 0 20px;
-}
-input {
-  accent-color: #275947;
+#options :is(input, select) {
   font: inherit;
 }
-select {
-  font: inherit;
-  padding: 4px 8px;
-  background: #fffdf7;
-  color: inherit;
-  border: 1px solid #c9bda7;
-  border-radius: 8px;
-}
-input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  flex: none;
+#options input[type="number"] {
+  width: 70px;
 }
 @media (max-width: 720px) {
   nav {
@@ -182,7 +184,7 @@ input[type="checkbox"] {
   }
   nav button {
     font-size: 14px;
-    padding: 6px;
+    padding: 4px 6px;
     gap: 5px;
   }
   nav svg {

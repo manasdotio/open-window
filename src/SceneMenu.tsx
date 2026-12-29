@@ -45,7 +45,7 @@ export const actions: Record<NewScene, [string, string][]> = {
     ["water", "Water"],
   ],
 };
-const icons = {
+export const sceneIcons = {
   pond: Koi,
   cabin: Cabin,
   river: River,
@@ -64,7 +64,7 @@ export function SceneMenu({
   scene: SceneName;
   select: (s: SceneName) => void;
 }) {
-  const Icon = icons[scene];
+  const Icon = sceneIcons[scene];
   const go = (step: number) =>
     select(all[(all.indexOf(scene) + step + all.length) % all.length]);
   return (
@@ -95,7 +95,7 @@ export function SceneMenu({
       </button>
       <div className="panel" id="scene-list" popover="auto">
         {all.map((id) => {
-          const Mark = icons[id];
+          const Mark = sceneIcons[id];
           return (
             <button
               key={id}

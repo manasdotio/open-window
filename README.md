@@ -38,7 +38,7 @@ Tap or drag the water in Koi Pond to send ripples through the reflections.
 
 ### Frame rate and memory
 
-Choose **Settings → General → Display → Scene frame rate** or use the new-tab clock settings. **Auto** keeps each scene's default behavior, including slowing down Cabin when idle in the extension. Choose **15**, **24**, **30** or **60 FPS** to set a fixed rendering target. Actual frame rates depend on the display and device. Animation speed and reduced motion are separate settings.
+Choose **Settings → General → Display → Scene frame rate** or use the new-tab clock settings. **Auto** keeps each scene's default behavior, including slowing down Cabin when idle in the extension. Choose **Native** to follow the display refresh rate, **60 FPS** for smooth motion, **30 FPS** for balanced performance or **20 FPS** to save battery. **24 FPS** and **15 FPS** are also available. Actual frame rates depend on the display and device. Animation speed and reduced motion are separate settings.
 
 Scenes stop animating when hidden. After about two minutes in the background, the app releases scene graphics and cached audio, then rebuilds the scene when you return. Active audio, the timer, garden edits and camera settings can stay in memory. Transient effects such as pond ripples restart.
 

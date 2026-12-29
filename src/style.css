@@ -1,6 +1,8 @@
 @import "@fontsource-variable/nunito";
 @import "@fontsource/fraunces/latin-700.css";
 
+@import "./settings.css";
+
 :root {
   font-family: "Nunito Variable", "Segoe UI", sans-serif;
   background: #133d38;
@@ -317,8 +319,8 @@ header {
 .sound-tools,
 .system-tools,
 .scenes {
-  padding: 3px;
-  gap: 2px;
+  padding: 2px;
+  gap: 1px;
 }
 .sound-tools:before {
   content: "";
@@ -348,8 +350,8 @@ header {
 }
 .scenes > .current-scene {
   width: auto;
-  min-width: 136px;
-  padding-inline: 10px;
+  min-width: 120px;
+  padding-inline: 6px;
   font-size: 15px;
   font-weight: 850;
   letter-spacing: -0.35px;
@@ -369,6 +371,7 @@ main:has(#mixer:popover-open) [popoverTarget="mixer"] {
   background: var(--mint);
   color: #214c41;
 }
+#settings .tabs button[aria-pressed="true"],
 .tabs button[aria-pressed="true"],
 .panel .master,
 .panel form button {
@@ -387,7 +390,7 @@ main:has(#mixer:popover-open) [popoverTarget="mixer"] {
   justify-self: start;
   gap: 8px;
   text-align: left;
-  padding: 7px 12px 7px 14px;
+  padding: 5px 10px 5px 12px;
   font-size: 14px;
   line-height: 1.25;
   font-weight: 850;
@@ -415,13 +418,13 @@ main:has(#mixer:popover-open) [popoverTarget="mixer"] {
   justify-self: end;
 }
 .controls {
-  padding: 7px 9px;
-  gap: 3px;
+  padding: 4px 5px;
+  gap: 2px;
   border-radius: 30px;
 }
 .controls > button:not(.timer, .reset) {
-  height: 52px;
-  min-width: 57px;
+  height: 46px;
+  min-width: 53px;
   flex-direction: column;
   gap: 2px;
   padding: 0 6px;
@@ -437,10 +440,10 @@ main:has(#mixer:popover-open) [popoverTarget="mixer"] {
   background: #ffbc98;
   color: #482e25;
   border-radius: 22px;
-  margin-left: 6px;
-  padding: 0 10px 0 16px;
-  height: 50px;
-  gap: 10px;
+  margin-left: 3px;
+  padding: 0 8px 0 13px;
+  height: 44px;
+  gap: 8px;
   box-shadow: inset 0 -2px #c45e4129;
 }
 .controls .timer[aria-pressed="true"] {
@@ -478,7 +481,7 @@ main:has(#mixer:popover-open) [popoverTarget="mixer"] {
   padding: 0;
 }
 .koi-counter {
-  margin-inline: 4px 7px;
+  margin-inline: 2px 4px;
   gap: 2px;
   border-radius: 24px;
   padding: 3px;
@@ -505,9 +508,9 @@ main:has(#mixer:popover-open) [popoverTarget="mixer"] {
   width: fit-content;
   max-width: 100%;
   gap: 5px;
-  padding: 5px 13px;
+  padding: 4px 10px;
   border-radius: 22px;
-  margin: 0 auto 12px;
+  margin: 0 auto 9px;
   color: #fffdf4;
   font-size: 12px;
   font-weight: 700;
@@ -546,7 +549,7 @@ main[data-idle="true"]:not(:has(:popover-open, :focus-visible))
 }
 
 .panel {
-  --bottom: calc(var(--bottom-edge) + 82px);
+  --bottom: calc(var(--bottom-edge) + 70px);
   inset: auto calc((100vw - var(--width)) / 2) var(--bottom) auto;
   width: min(330px, calc(100vw - 24px));
   max-height: calc(100dvh - var(--bottom) - 12px);
@@ -607,7 +610,7 @@ main[data-idle="true"]:not(:has(:popover-open, :focus-visible))
   background: var(--mint);
   color: var(--accent);
 }
-.panel details {
+.panel:where(:not(#settings)) details {
   border-top: 1px solid var(--line);
   padding: 11px 0;
 }
@@ -1095,7 +1098,7 @@ button.clock-face:active {
     gap: 1px;
   }
   .controls > button:not(.timer, .reset) {
-    min-width: 55px;
+    min-width: 51px;
     padding: 0 4px;
   }
   .environment {
@@ -1132,7 +1135,7 @@ button.clock-face:active {
     justify-content: space-evenly;
   }
   .panel {
-    --bottom: calc(var(--bottom-edge) + 142px);
+    --bottom: calc(var(--bottom-edge) + 126px);
   }
   .guide {
     flex-wrap: wrap;
@@ -1201,14 +1204,14 @@ button.clock-face:active {
     font-size: 11px;
   }
   .controls {
-    padding: 4px;
+    padding: 3px;
     border-radius: 26px;
     justify-content: space-between;
   }
   .controls > button:not(.timer, .reset) {
     font-size: 11px;
     gap: 2px;
-    height: 48px;
+    height: 45px;
     min-width: 0;
     flex: 1;
     padding: 0 1px;
@@ -1225,7 +1228,7 @@ button.clock-face:active {
   .controls .timer {
     gap: 5px;
     margin-left: 2px;
-    height: 46px;
+    height: 43px;
     padding: 0 8px 0 10px;
     border-radius: 20px;
   }
@@ -1259,7 +1262,7 @@ button.clock-face:active {
     gap: 2px;
   }
   .panel {
-    --bottom: calc(var(--bottom-edge) + 128px);
+    --bottom: calc(var(--bottom-edge) + 120px);
   }
   .panel:not(#settings) {
     inset-inline: 0 !important;
@@ -1327,10 +1330,10 @@ button.clock-face:active {
   .controls > button:not(.timer, .reset) {
     min-width: 44px;
     font-size: 11px;
-    height: 49px;
+    height: 46px;
   }
   .controls .timer {
-    height: 48px;
+    height: 44px;
     margin: 0;
     padding-inline: 10px;
     gap: 6px;
@@ -1373,11 +1376,11 @@ button.clock-face:active {
 
 /* Keep the drawer's navigation accessible as its contents scroll. */
 #settings {
-  --gutter: clamp(16px, 5vw, 26px);
+  --gutter: clamp(12px, 4vw, 20px);
   position: fixed;
   inset: 0 0 0 auto;
   margin: 0;
-  width: min(360px, calc(100vw - 22px));
+  width: min(390px, calc(100vw - 12px));
   height: 100dvh;
   max-height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 0;
@@ -1408,12 +1411,12 @@ button.clock-face:active {
   background: #04131c3b;
 }
 .settings-heading {
-  padding: 22px var(--gutter) 16px;
+  padding: 16px var(--gutter) 12px;
   border-bottom: 1px solid var(--line);
 }
 #settings .panel-title {
   border: 0;
-  margin: 0 0 18px;
+  margin: 0 0 12px;
   padding: 0;
 }
 #settings .panel-title strong {
@@ -1449,48 +1452,40 @@ button.clock-face:active {
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
-  padding: 4px var(--gutter) max(28px, env(safe-area-inset-bottom));
+  padding: 0 var(--gutter) max(20px, env(safe-area-inset-bottom));
   flex: 1;
 }
-#settings h3 {
-  margin: 26px 0 10px;
-  color: var(--accent);
-  letter-spacing: 0.13em;
-}
-#settings .settings-body > h3:first-child {
-  margin-top: 18px;
-}
-#settings label {
+#settings .settings-group > .space {
   min-height: 46px;
+  padding: 9px 0;
+  border-radius: 0;
+  text-align: left;
+  color: var(--accent);
 }
-#settings .settings-body > label > input[type="checkbox"] {
-  appearance: none;
-  margin: 0;
-  cursor: pointer;
-  border-radius: 20px;
-  background: #bfbfb3;
-  color: #fff;
-  width: 38px;
-  height: 22px;
-  flex: none;
-  padding: 3px;
-  transition: background 0.2s;
+#settings .settings-group > .space:hover {
+  background: transparent;
+  color: #143b2e;
 }
-#settings .settings-body > label > input[type="checkbox"]:before {
-  display: block;
-  content: "";
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: currentColor;
-  transition: transform 0.2s;
+#settings .space .drawing {
+  width: 35px;
+  height: 35px;
 }
-#settings .settings-body > label > input[type="checkbox"]:checked {
-  background: var(--accent);
-  color: #fff;
+#settings .space .lucide-chevron-right {
+  margin-left: auto;
 }
-#settings .settings-body > label > input[type="checkbox"]:checked:before {
-  transform: translateX(16px);
+#settings .settings-group .space span small {
+  margin-top: 0;
+}
+#settings .growth {
+  margin-block: 12px 4px;
+}
+#settings .shortcuts select {
+  width: 60px;
+}
+#settings .settings-group output {
+  width: 42px;
+  color: var(--accent);
+  font-weight: 800;
 }
 #settings input[type="range"] {
   margin-left: auto;
@@ -1498,8 +1493,6 @@ button.clock-face:active {
 }
 #settings details {
   padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--line);
 }
 #settings details[open] {
   padding-bottom: 14px;
@@ -1509,7 +1502,7 @@ button.clock-face:active {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 48px;
+  min-height: 46px;
   overflow-wrap: anywhere;
 }
 #settings summary:hover,
@@ -1537,7 +1530,8 @@ button.clock-face:active {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin-top: 25px;
+  margin-top: 16px;
+  justify-content: center;
 }
 .shortcut-help kbd {
   border: 1px solid var(--line);
@@ -1568,9 +1562,7 @@ button.clock-face:active {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #settings,
-  #settings input,
-  #settings input:before {
+  #settings {
     transition: none !important;
   }
 }

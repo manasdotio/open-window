@@ -1,24 +1,34 @@
 import { useEffect, useState } from "react";
 import { saveStorage, storage } from "./preferences";
+import { nativeRate } from "./frameRate";
 
-const rates = [0, 15, 24, 30, 60];
+const rates = new Map([
+  [0, "Auto"],
+  [nativeRate, "Native"],
+  [60, "60 FPS · Smooth"],
+  [30, "30 FPS · Balanced"],
+  [20, "20 FPS · Battery saver"],
+  [24, "24 FPS"],
+  [15, "15 FPS"],
+]);
 
 function readRate() {
   const fps = Number(storage("fps"));
-  return rates.includes(fps) ? fps : 0;
+  return rates.has(fps) ? fps : 0;
 }
 
 export function useFrameRate() {
   const [fps, setFps] = useState(readRate);
   useEffect(() => {
     function sync(event: StorageEvent) {
-      if (event.key === "openwindow.fps" || event.key === null) setFps(readRate());
+      if (event.key === "openwindow.fps" || event.key === null)
+        setFps(readRate());
     }
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, []);
   const setting = (
-    <label>
+    <label className="frame-rate">
       Scene frame rate
       <select
         value={fps}
@@ -27,9 +37,9 @@ export function useFrameRate() {
           saveStorage("fps", event.target.value);
         }}
       >
-        {rates.map((rate) => (
+        {Array.from(rates, ([rate, label]) => (
           <option value={rate} key={rate}>
-            {rate ? rate + " FPS" : "Auto"}
+            {label}
           </option>
         ))}
       </select>

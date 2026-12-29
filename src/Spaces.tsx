@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Sunrise, Sunset, Moon, Bookmark, X, Plus } from "lucide-react";
+import { ChevronRight, Bookmark, X, Plus, Sunrise } from "lucide-react";
+import { sceneIcons } from "./SceneMenu";
 import { sounds } from "./audio";
 import type { Mix } from "./Mixer";
 import {
+  scenes,
   isScene,
   isVisibleScene,
   storage,
@@ -119,21 +121,31 @@ export function Spaces({
   }
   return (
     <>
-      <h3>Daily rituals</h3>
-      {rituals.map((space, i) => {
-        const Icon = [Sunrise, Sunset, Moon][i];
-        return (
-          <button
-            key={space.name}
-            className="space"
-            onClick={() => apply(space)}
-          >
-            <Icon />
-            {space.name}
-          </button>
-        );
-      })}
-      <h3>My spaces</h3>
+      <h3>
+        <Sunrise /> Daily rituals
+      </h3>
+      <div className="settings-group">
+        {rituals.map((space) => {
+          const Icon = sceneIcons[space.scene];
+          return (
+            <button
+              key={space.name}
+              className="space"
+              onClick={() => apply(space)}
+            >
+              <Icon />
+              <span>
+                {space.name}
+                <small>{scenes[space.scene]}</small>
+              </span>
+              <ChevronRight />
+            </button>
+          );
+        })}
+      </div>
+      <h3>
+        <Bookmark /> My spaces
+      </h3>
       {visible.map((space) => (
         <div key={space.name} className="saved">
           <button className="space" onClick={() => apply(space)}>
