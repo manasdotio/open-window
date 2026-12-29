@@ -29,9 +29,22 @@ export type CabinAction =
   | "lights"
   | "stove";
 type RecordEntry = { name: string; href: string };
+const defaultPlaylists = [
+  {
+    name: "Popular · Top 50 Global",
+    href: "https://open.spotify.com/playlist/37i9dQZEVXbMDoHDwVN2tF",
+    removedKey: "popularRemoved",
+  },
+  {
+    name: "Calm · Peaceful Piano",
+    href: "https://open.spotify.com/playlist/37i9dQZF1DX4sWSpwq3LiO",
+    removedKey: "calmRemoved",
+  },
+];
+
 function savedRecords() {
   const list = readJSON<RecordEntry[]>("records", []);
-  return Array.isArray(list)
+  const records = Array.isArray(list)
     ? list.filter(
         (r) =>
           r &&
@@ -40,6 +53,15 @@ function savedRecords() {
           recordLink(r.href),
       )
     : [];
+  for (const { name, href, removedKey } of defaultPlaylists) {
+    if (
+      storage(removedKey) !== "true" &&
+      !records.some((r) => recordLink(r.href)?.href === href)
+    ) {
+      records.push({ name, href });
+    }
+  }
+  return records;
 }
 export function useCabin(
   active: boolean,
@@ -254,6 +276,9 @@ function Records({ cabin, audio }: { cabin: Cabin; audio: AudioMix }) {
           <button
             aria-label={"Remove " + r.name}
             onClick={() => {
+              const href = recordLink(r.href)?.href;
+              const preset = defaultPlaylists.find((p) => p.href === href);
+              if (preset) saveStorage(preset.removedKey, "true");
               save(list.filter((x) => x !== r));
               if (cabin.record?.href === r.href) cabin.load(undefined);
             }}

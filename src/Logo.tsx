@@ -1,44 +1,19 @@
-export function Logo({ size = 22 }: { size?: number }) {
+export function Logo() {
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
+      viewBox="0 0 48 48"
       fill="none"
+      stroke="#fff9e8"
+      strokeWidth="2.6"
+      strokeLinejoin="round"
+      strokeLinecap="round"
       aria-hidden="true"
     >
-      <rect
-        x="4"
-        y="4.5"
-        width="16"
-        height="14.5"
-        rx="1"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M4 4.5l4.8 2v10.5L4 19V4.5Z"
-        fill="currentColor"
-        fillOpacity="0.28"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M20 4.5l-4.8 2v10.5L20 19V4.5Z"
-        fill="currentColor"
-        fillOpacity="0.28"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M2.6 19h18.8"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        strokeLinecap="round"
-      />
+      <path d="M11 40V18a13 13 0 0 1 26 0v22Z" fill="#9bdedb" />
+      <circle cx="28" cy="17" r="5" fill="#ffcd65" strokeWidth="1.3" />
+      <path d="M12 26q8-9 24 6v7H12" fill="#9bc577" stroke="none" />
+      <path d="M36 24Q25 24 12 37v3h24" fill="#508f72" stroke="none" />
+      <path d="M11 40V18a13 13 0 0 1 26 0v22M11 17l-8-5v24l8 4m26-23 8-5v24l-8 4M3 24l8 5m26 0 8-5M5 41h38" />
     </svg>
   );
 }

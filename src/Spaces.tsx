@@ -46,10 +46,10 @@ const rituals: Favorite[] = [
   },
   {
     ...base,
-    name: "Evening by the river",
-    scene: "river",
+    name: "Golden greenhouse",
+    scene: "greenhouse",
     lighting: 3,
-    mix: { stream: 58, wind: 29 },
+    mix: { birds: 32, wind: 24 },
   },
   {
     ...base,

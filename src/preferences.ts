@@ -27,6 +27,7 @@ export const scenes = {
   pond: "Koi Pond",
   cabin: "Cabin",
   river: "River",
+  greenhouse: "Greenhouse",
   garden: "Garden",
   window: "Rainy Window",
   fireplace: "Fireplace",
@@ -38,7 +39,12 @@ export type SceneName = keyof typeof scenes;
 export const isScene = (s: unknown): s is SceneName =>
   typeof s === "string" && Object.hasOwn(scenes, s);
 // Unlisted scenes and their saved Spaces stay intact while work continues.
-export const visibleScenes: SceneName[] = ["pond", "cabin", "river", "garden"];
+export const visibleScenes: SceneName[] = [
+  "pond",
+  "cabin",
+  "greenhouse",
+  "garden",
+];
 export const isVisibleScene = (value: unknown): value is SceneName =>
   isScene(value) && visibleScenes.includes(value);
 export const seasons = ["Spring", "Summer", "Autumn", "Winter"];

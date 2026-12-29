@@ -118,15 +118,17 @@ export function useMixer(scene: SceneName, notify: (message: string) => void) {
   function toggleMute(cabinRain = false) {
     if (muted && scene !== "garden" && !Object.values(mix).some(Boolean)) {
       toggle(
-        scene === "ocean"
-          ? "surf"
-          : scene === "fireplace"
-            ? "hearth"
-            : scene === "window" || (scene === "cabin" && cabinRain)
-              ? "rain"
-              : scene === "cabin" || scene === "stars"
-                ? "wind"
-                : "stream",
+        scene === "greenhouse"
+          ? "birds"
+          : scene === "ocean"
+            ? "surf"
+            : scene === "fireplace"
+              ? "hearth"
+              : scene === "window" || (scene === "cabin" && cabinRain)
+                ? "rain"
+                : scene === "cabin" || scene === "stars"
+                  ? "wind"
+                  : "stream",
       );
     } else master(!muted);
   }

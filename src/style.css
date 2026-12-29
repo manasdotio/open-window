@@ -1,6 +1,9 @@
-﻿:root {
-  font-family: "Segoe UI", sans-serif;
-  background: #332323;
+@import "@fontsource-variable/nunito";
+@import "@fontsource/fraunces/latin-700.css";
+
+:root {
+  font-family: "Nunito Variable", "Segoe UI", sans-serif;
+  background: #133d38;
   color: #fff7df;
 }
 * {
@@ -106,6 +109,9 @@ header,
   user-select: none;
   cursor: pointer;
 }
+.pond .scene-pond {
+  filter: saturate(1.24) brightness(1.09);
+}
 .scene-pond:after {
   background:
     radial-gradient(ellipse at center, transparent 48%, #062c343b),
@@ -135,30 +141,17 @@ header,
 }
 
 main {
-  --glass: #241e1bd9;
-  --panel: #251f1bf5;
-  --accent: #f6dfae;
-  --ink: #38271d;
-  --line: #f5efe239;
-  --edge: max(20px, env(safe-area-inset-bottom));
-  --width: min(880px, calc(100vw - 28px));
+  --panel: #fffaf0;
+  --accent: #316b59;
+  --ink: #303e38;
+  --line: #e3dccb;
+  --tint: #f2ecdd;
+  --mint: #d0ebdb;
+  --edge: max(28px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --top: max(24px, env(safe-area-inset-top));
+  --bottom-edge: max(30px, env(safe-area-inset-bottom));
+  --width: calc(100vw - 2 * var(--edge));
   color: #fffaf0;
-}
-.pond {
-  --glass: #092d35cf;
-  --panel: #102d32f5;
-  --accent: #d6f1df;
-  --ink: #113d39;
-}
-.river {
-  --glass: #181f36d4;
-  --panel: #1d253bf5;
-  --accent: #ffdfda;
-  --ink: #422d3a;
-}
-.garden {
-  --glass: #312b22d9;
-  --panel: #31291ff5;
 }
 .scene-garden:after {
   transition: background-color 1.6s;
@@ -206,6 +199,29 @@ button:disabled {
 button:not(:disabled):hover {
   background: #ffffff19;
 }
+.surface button:enabled:hover,
+.panel button:enabled:hover,
+button.surface:enabled:hover,
+#scene-list button:enabled:hover {
+  background: #e8eddf;
+  color: #24463b;
+}
+.controls .timer:enabled:hover {
+  background: #ffa87f;
+  color: #482e25;
+}
+.controls .timer[aria-pressed="true"]:hover {
+  background: #a3dbc0;
+  color: #214c41;
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .drawing {
+    transition: transform 180ms ease;
+  }
+  button:enabled:hover .drawing {
+    transform: translateY(-2px) rotate(-6deg);
+  }
+}
 button:not(:disabled):active {
   transform: scale(0.96);
 }
@@ -216,30 +232,39 @@ button:not(:disabled):active {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.glass,
+.surface,
 .panel {
-  color: inherit;
-  background: var(--glass);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(22px) saturate(125%);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid #fffef4;
   box-shadow:
-    inset 0 1px #ffffff0d,
-    0 5px 24px #061c242b;
+    0 3px 0 #dfd3b9,
+    0 6px 14px #09272838,
+    0 12px 36px #10271d21;
   pointer-events: auto;
-  border-radius: 28px;
-  font-size: 12px;
+  border-radius: 32px;
+  font-weight: 750;
+  font-size: 13px;
 }
-.glass svg,
+.surface svg,
+.panel svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
 .panel svg {
   width: 17px;
   height: 17px;
-  stroke-width: 1.7;
-  flex: none;
+}
+.surface .drawing {
+  height: 27px;
+  width: 27px;
 }
 header,
 .brand,
+.tools,
+.sound-tools,
 .scenes,
-.dock-row,
 .controls,
 .system-tools,
 .koi-counter,
@@ -256,163 +281,235 @@ header,
   position: absolute;
   pointer-events: none;
   transition: opacity 0.23s;
+  inset-inline: var(--edge);
 }
 header {
-  top: max(16px, env(safe-area-inset-top));
-  left: 22px;
-  right: 22px;
+  top: var(--top);
   justify-content: space-between;
+  height: 44px;
 }
 .brand {
   font:
-    22px Georgia,
+    700 24px/1 "Fraunces",
+    Georgia,
     serif;
-  letter-spacing: -0.85px;
-  gap: 7px;
-  text-shadow: 0 1px 7px #06111ec9;
+  letter-spacing: -1px;
+  gap: 10px;
+  color: #fff9e9;
+  text-shadow:
+    0 2px 3px #11271eab,
+    0 1px 14px #071f1b9c;
 }
 .brand svg {
-  width: 22px;
-  height: 22px;
-  filter: drop-shadow(0 1px 4px #06111e66);
+  width: 38px;
+  height: 38px;
+  filter: drop-shadow(0 2px 3px #06111e80);
+}
+.tools {
+  gap: 10px;
+}
+.sound-tools,
+.system-tools,
+.scenes {
+  padding: 3px;
+  gap: 2px;
+}
+.sound-tools:before {
+  content: "";
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+  order: 1;
+}
+.sound-tools button:last-child {
+  order: 2;
+}
+.tools > button {
+  width: 44px;
+  height: 44px;
 }
 .scenes {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  padding: 4px;
-  gap: 2px;
 }
-.scenes button {
-  height: 32px;
-  padding: 0 14px;
+.scenes > button,
+.sound-tools button,
+.system-tools button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
 }
-.tools button {
-  width: 40px;
-  height: 40px;
+.scenes > .current-scene {
+  width: auto;
+  min-width: 136px;
+  padding-inline: 10px;
+  font-size: 15px;
+  font-weight: 850;
+  letter-spacing: -0.35px;
+  gap: 7px;
 }
-.scenes button[aria-pressed="true"],
+.current-scene svg:last-child,
+.environment > svg:last-child {
+  width: 16px;
+  opacity: 0.78;
+}
+.system-tools button[aria-pressed="true"],
 .controls button[aria-pressed="true"],
+main:has(#settings:popover-open) .tools > button,
+main:has(#environment:popover-open) .environment,
+main:has(#scene-list:popover-open) .current-scene,
+main:has(#mixer:popover-open) [popoverTarget="mixer"] {
+  background: var(--mint);
+  color: #214c41;
+}
 .tabs button[aria-pressed="true"],
 .panel .master,
 .panel form button {
   background: var(--accent);
-  color: var(--ink);
+  color: #fffcf3;
 }
 .dock {
-  bottom: var(--edge);
-  left: 50%;
-  transform: translateX(-50%);
-  width: var(--width);
+  bottom: var(--bottom-edge);
 }
 .dock-row {
   display: grid;
+  align-items: center;
   grid-template-columns: 1fr auto 1fr;
-  padding: 6px;
-  border-radius: 24px;
-  font-weight: 500;
 }
-.dock-row button {
-  height: 38px;
-  padding: 0 12px;
-}
-.dock-row .environment {
-  gap: 10px;
+.environment {
   justify-self: start;
+  gap: 8px;
   text-align: left;
-  padding: 0 10px;
+  padding: 7px 12px 7px 14px;
+  font-size: 14px;
+  line-height: 1.25;
+  font-weight: 850;
+}
+.environment > svg:first-child {
+  width: 32px;
+  height: 32px;
+  color: #a66425;
+  fill: #ffe3a0;
 }
 .environment small {
-  display: block;
-  font-size: 10.5px;
-  font-weight: 400;
-  opacity: 0.8;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
   margin-top: 2px;
+  color: #596b63;
 }
-.environment svg:last-child {
-  width: 14px;
-  opacity: 0.76;
-}
-.controls {
-  gap: 2px;
-  position: relative;
-  padding: 0 10px;
-}
-.controls:before,
-.controls:after {
-  content: "";
-  position: absolute;
-  width: 1px;
-  height: 20px;
-  top: calc(50% - 10px);
-  background: var(--line);
-}
-.controls:before {
-  left: 0;
-}
-.controls:after {
-  right: 0;
+.environment small svg {
+  width: 15px;
+  height: 15px;
 }
 .system-tools {
   justify-self: end;
-  gap: 1px;
 }
-.system-tools button,
-.controls .reset {
-  width: 36px;
-  padding: 0;
+.controls {
+  padding: 7px 9px;
+  gap: 3px;
+  border-radius: 30px;
 }
-.system-tools button[aria-pressed="true"],
-main:has(#settings:popover-open) .tools button,
-main:has(#environment:popover-open) .environment,
-main:has(#mixer:popover-open) [popoverTarget="mixer"] {
-  background: #ffffff24;
+.controls > button:not(.timer, .reset) {
+  height: 52px;
+  min-width: 57px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 6px;
+  font-size: 12px;
+  border-radius: 18px;
+}
+.controls > button > .lucide:not(.lucide-play, .lucide-pause) {
+  width: 24px;
+  height: 24px;
+  color: var(--accent);
+}
+.controls .timer {
+  background: #ffbc98;
+  color: #482e25;
+  border-radius: 22px;
+  margin-left: 6px;
+  padding: 0 10px 0 16px;
+  height: 50px;
+  gap: 10px;
+  box-shadow: inset 0 -2px #c45e4129;
+}
+.controls .timer[aria-pressed="true"] {
+  background: #b8e3cd;
+}
+.timer svg {
+  background: #fffaf0;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  padding: 8px;
+  fill: currentColor;
+}
+.countdown {
+  display: grid;
+  text-align: start;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -0.6px;
+}
+.countdown small {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
 }
 .timer,
 .koi-counter,
 .mix-line output {
   font-variant-numeric: tabular-nums;
 }
-.controls .timer {
-  background: #ffffff12;
-}
-.timer svg:last-child {
-  width: 11px;
-  fill: currentColor;
+.controls .reset {
+  width: 36px;
+  height: 40px;
+  padding: 0;
 }
 .koi-counter {
-  gap: 1px;
-  background: #ffffff0e;
-  border-radius: 20px;
+  margin-inline: 4px 7px;
+  gap: 2px;
+  border-radius: 24px;
+  padding: 3px;
+  background: var(--tint);
 }
 .koi-counter button {
   width: 30px;
-  height: 34px;
-  font-size: 18px;
+  height: 30px;
   padding: 0;
+  background: #fffdf6;
+  box-shadow: 0 1px 3px #65451620;
+}
+.koi-counter svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.5;
 }
 .koi-counter output {
   text-align: center;
-  min-width: 35px;
+  min-width: 45px;
 }
 .guide {
   justify-content: center;
+  width: fit-content;
+  max-width: 100%;
   gap: 5px;
-  margin: 0 auto 11px;
+  padding: 5px 13px;
+  border-radius: 22px;
+  margin: 0 auto 12px;
+  color: #fffdf4;
   font-size: 12px;
-  text-shadow:
-    0 1px 4px #02121a,
-    0 0 7px #02121a;
+  font-weight: 700;
+  background: #102d2bb8;
   text-align: center;
 }
 .garden .guide span + span:before {
   content: "· ";
-}
-.garden:not([data-period="Cozy night"]) .guide,
-.pond[data-sky="true"] .guide,
-.pond[data-sky="true"] .brand {
-  color: #122e39;
-  text-shadow: 0 1px 4px #ffffffd9;
 }
 .touch,
 .sr {
@@ -438,12 +535,12 @@ main[data-idle="true"]:not(:has(:popover-open, :focus-visible))
   transition: opacity 0.65s;
 }
 main[data-idle="true"]:not(:has(:popover-open, :focus-visible))
-  :is(.glass, .pin) {
+  :is(.surface, .pin) {
   pointer-events: none;
 }
 
 .panel {
-  --bottom: calc(var(--edge) + 64px);
+  --bottom: calc(var(--bottom-edge) + 82px);
   inset: auto calc((100vw - var(--width)) / 2) var(--bottom) auto;
   width: min(330px, calc(100vw - 24px));
   max-height: calc(100dvh - var(--bottom) - 12px);
@@ -451,8 +548,9 @@ main[data-idle="true"]:not(:has(:popover-open, :focus-visible))
   padding: 16px;
   background: var(--panel);
   border-radius: 22px;
-  font-size: 13px;
-  color-scheme: dark;
+  color-scheme: light;
+  font-weight: 650;
+  font-size: 14px;
   accent-color: var(--accent);
   overscroll-behavior: contain;
 }
@@ -466,54 +564,43 @@ main[data-idle="true"]:not(:has(:popover-open, :focus-visible))
   }
 }
 
-/* The picker leaves the center of the scene open between visits. */
-nav.scenes.glass > button {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  flex-direction: row;
-  font-size: 12px;
-}
-nav.scenes.glass > button.current-scene {
-  width: 150px;
-  gap: 8px;
-  background: #ffffff11;
-}
-.scenes .current-scene svg:last-child {
-  width: 13px;
-  opacity: 0.76;
+#scene-list,
+#mixer {
+  inset: calc(var(--top) + 58px) var(--edge) auto auto;
+  max-height: calc(100dvh - var(--top) - 72px);
 }
 #scene-list {
-  inset: max(70px, calc(env(safe-area-inset-top) + 56px)) 0 auto;
-  margin: 0 auto;
-  width: min(340px, calc(100vw - 24px));
-  max-height: calc(100dvh - 88px);
-  padding: 8px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: min(310px, calc(100vw - 24px));
+  padding: 9px;
 }
 #scene-list:popover-open {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 4px;
+  gap: 6px;
 }
 #scene-list button {
-  width: auto;
-  min-width: 0;
+  position: relative;
   flex-direction: column;
-  height: 72px;
-  border-radius: 15px;
-  font-size: 12px;
-  gap: 7px;
+  height: 86px;
+  font-size: 14px;
+  background: var(--tint);
+  border-radius: 17px;
 }
-#scene-list svg {
-  width: 23px;
-  height: 23px;
-  stroke-width: 1.4;
+#scene-list .drawing {
+  width: 42px;
+  height: 42px;
+}
+#scene-list .selected-mark {
+  position: absolute;
+  top: 10px;
+  right: 10px;
 }
 #scene-list button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--ink);
+  background: var(--mint);
+  color: var(--accent);
 }
-
 .panel details {
   border-top: 1px solid var(--line);
   padding: 11px 0;
@@ -574,7 +661,7 @@ nav.scenes.glass > button.current-scene {
   font-size: 12px;
 }
 .growth {
-  background: #ffffff0c;
+  background: var(--tint);
   border-radius: 16px;
   padding: 12px;
 }
@@ -602,27 +689,10 @@ main > .bonsai {
 .art canvas {
   cursor: crosshair;
 }
-.fireplace,
-.window {
-  --glass: #251b1bd6;
-  --panel: #281d1df7;
-}
-.terrarium,
-.ocean {
-  --glass: #102f2fdb;
-  --accent: #e1f3c7;
-  --ink: #223328;
-  --panel: #112e2ff5;
-}
-.stars {
-  --glass: #151b32d9;
-  --panel: #151b31f5;
-  --accent: #ffedc6;
-}
 main[data-season="2"] .scene.active {
   filter: sepia(0.16) saturate(1.09);
 }
-main[data-season="3"] .scene.active {
+main[data-season="3"]:not(.pond) .scene.active {
   filter: saturate(0.8) brightness(1.045);
 }
 main[data-weather="Cloudy"] .scene.active:after {
@@ -652,7 +722,8 @@ button.clock-face:active {
 }
 .clock-face time {
   font:
-    normal clamp(48px, min(16vw, 26vh), 172px)/1 Georgia,
+    700 clamp(48px, min(16vw, 26vh), 172px)/1 "Fraunces",
+    Georgia,
     serif;
   letter-spacing: -0.04em;
 }
@@ -661,18 +732,6 @@ button.clock-face:active {
   letter-spacing: 0.08em;
 }
 @media (max-width: 420px) {
-  nav.scenes.glass > button.current-scene {
-    width: 129px;
-    gap: 4px;
-  }
-  nav.scenes.glass > button {
-    width: 28px;
-    font-size: 11px;
-  }
-  #scene-list button {
-    font-size: 11px;
-  }
-
   .panel {
     padding: 12px;
   }
@@ -721,7 +780,8 @@ button.clock-face:active {
 }
 .panel-title strong {
   font:
-    21px Georgia,
+    700 22px "Fraunces",
+    Georgia,
     serif;
   letter-spacing: -0.45px;
 }
@@ -730,7 +790,7 @@ button.clock-face:active {
   padding: 0 9px;
 }
 .tabs {
-  background: #0002;
+  background: var(--tint);
   padding: 3px;
   border-radius: 20px;
 }
@@ -743,7 +803,7 @@ button.clock-face:active {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 46px;
+  min-height: 42px;
   gap: 8px;
 }
 .panel h3 {
@@ -756,7 +816,7 @@ button.clock-face:active {
 }
 .panel select,
 .panel input:is([type="number"], :not([type])) {
-  background: #ffffff10;
+  background: #fffefa;
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 8px;
@@ -768,7 +828,7 @@ button.clock-face:active {
 }
 .panel option {
   background: var(--panel);
-  color: white;
+  color: var(--ink);
 }
 .panel input[type="number"] {
   width: 68px;
@@ -917,28 +977,6 @@ button.clock-face:active {
   }
   .cabin:has(.turntable-lid) header .scenes {
     left: 0;
-    transform: none;
-  }
-  .cabin:has(.turntable-lid) .dock {
-    width: calc(100vw - 16px);
-  }
-  .cabin:has(.turntable-lid) .dock-row {
-    display: flex;
-    justify-content: space-between;
-  }
-  .cabin:has(.turntable-lid) .controls {
-    border: none;
-    padding: 0;
-    flex: 1;
-  }
-  .cabin:has(.turntable-lid) .system-tools button {
-    width: 30px;
-  }
-  .cabin:has(.turntable-lid) .environment span {
-    display: none;
-  }
-  .cabin:has(.turntable-lid) .scenes button {
-    padding-inline: 6px;
   }
   .turntable-lid .deck-controls {
     height: 28px;
@@ -947,7 +985,7 @@ button.clock-face:active {
     position: absolute;
     right: calc(100% + 12px);
     bottom: 0;
-    background: var(--panel);
+    background: #33281d;
     padding: 10px;
     width: min(200px, 33vw);
     border-radius: 10px;
@@ -963,7 +1001,7 @@ button.clock-face:active {
 }
 .yt-help button {
   padding: 8px;
-  color: var(--accent);
+  color: #ffdfac;
   background: #ffffff14;
 }
 .panel form input {
@@ -1001,7 +1039,7 @@ button.clock-face:active {
   height: 40px;
 }
 .bank-list button[aria-pressed="true"] {
-  background: #ffffff13;
+  background: var(--mint);
 }
 .bank-list svg {
   margin-left: auto;
@@ -1043,152 +1081,179 @@ button.clock-face:active {
     display: none;
   }
 }
-@media (max-width: 930px) {
-  .dock-row button {
-    padding: 0 8px;
-    gap: 5px;
-  }
-  .system-tools button,
-  .controls .reset {
-    width: 32px;
-    padding: 0;
+@media (max-width: 1020px) {
+  main {
+    --edge: 16px;
   }
   .controls {
-    padding: 0 6px;
+    gap: 1px;
   }
-  .koi-counter button {
-    padding: 0;
+  .controls > button:not(.timer, .reset) {
+    min-width: 55px;
+    padding: 0 4px;
+  }
+  .environment {
+    padding-inline: 12px;
+    gap: 6px;
+    font-size: 14px;
   }
 }
-@media (max-width: 820px) {
+@media (max-width: 940px) {
   main {
-    --width: min(500px, calc(100vw - 20px));
-    --edge: max(12px, env(safe-area-inset-bottom));
+    --edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --top: max(12px, env(safe-area-inset-top));
+    --bottom-edge: max(15px, env(safe-area-inset-bottom));
+    --width: min(460px, calc(100vw - 2 * var(--edge)));
+  }
+  .brand {
+    font-size: 22px;
+  }
+  .brand svg {
+    width: 35px;
+    height: 35px;
+  }
+  .dock {
+    width: var(--width);
+    margin-inline: auto;
   }
   .dock-row {
     grid-template-columns: 1fr auto;
-    row-gap: 4px;
-    border-radius: 22px;
-    padding: 5px;
+    row-gap: 10px;
   }
   .controls {
-    grid-column: 1/-1;
     grid-row: 1;
+    grid-column: 1 / -1;
     justify-content: space-evenly;
-    padding: 0 0 4px;
-    border-bottom: 1px solid var(--line);
-  }
-  .controls:before,
-  .controls:after {
-    display: none;
-  }
-  .system-tools button {
-    width: 38px;
   }
   .panel {
-    --bottom: calc(var(--edge) + 110px);
+    --bottom: calc(var(--bottom-edge) + 142px);
   }
   .guide {
     flex-wrap: wrap;
-    line-height: 1.4;
-  }
-  .garden .guide span + span:before {
-    content: none;
-  }
-  .scenes button {
-    padding: 0 10px;
-  }
-  .brand {
-    font-size: 19px;
+    font-size: 12px;
+    margin-bottom: 10px;
   }
 }
-@media (max-width: 700px) {
-  /* Avoid blurring a moving canvas underneath every control on phones. */
-  .glass {
-    backdrop-filter: none;
-    background: color-mix(in srgb, var(--glass) 68%, var(--panel));
-  }
-  .brand svg {
-    filter: none;
-  }
-  header {
-    left: 12px;
-    right: 12px;
-    top: max(10px, env(safe-area-inset-top));
-  }
+@media (max-width: 740px) {
   .brand {
     font-size: 0;
     gap: 0;
   }
-  .brand svg {
-    width: 26px;
-    height: 26px;
+  .scenes {
+    left: 42px;
+    transform: none;
   }
-  .scenes button {
-    padding: 0 8px;
-    gap: 5px;
+  .tools {
+    gap: 8px;
   }
 }
 @media (max-width: 520px) {
-  .scenes button {
-    flex-direction: column;
-    width: clamp(51px, 15vw, 70px);
-    height: 43px;
-    gap: 2px;
-    font-size: 11px;
-    border-radius: 15px;
+  .brand {
+    display: none;
+  }
+  header {
+    height: 42px;
   }
   .scenes {
-    border-radius: 19px;
-    gap: 1px;
+    position: static;
   }
-  .tools button {
-    width: 36px;
+  .scenes > button,
+  .sound-tools button,
+  .system-tools button {
+    width: 34px;
     height: 36px;
   }
-  .dock-row .environment {
-    padding: 0 5px;
-    gap: 6px;
-    font-size: 11.5px;
+  .scenes > .current-scene {
+    min-width: 0;
+    font-size: 15px;
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .tools > button {
+    width: 42px;
+    height: 42px;
+  }
+  .sound-tools,
+  .system-tools,
+  .scenes {
+    padding: 2px;
+    gap: 0;
+  }
+  .scenes .drawing {
+    width: 25px;
+    height: 25px;
+  }
+  .environment {
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+  .environment > svg:first-child {
+    width: 30px;
+    height: 30px;
   }
   .environment small {
-    font-size: 10px;
-  }
-  .controls > button:not(.reset) {
-    flex-direction: column;
-    gap: 3px;
-    height: 49px;
-    flex: 1;
     font-size: 11px;
-    padding: 0 3px;
-    border-radius: 15px;
   }
-  .timer svg:last-child {
-    display: none;
+  .controls {
+    padding: 4px;
+    border-radius: 26px;
+    justify-content: space-between;
+  }
+  .controls > button:not(.timer, .reset) {
+    font-size: 11px;
+    gap: 2px;
+    height: 48px;
+    min-width: 0;
+    flex: 1;
+    padding: 0 1px;
+    border-radius: 16px;
+  }
+  .controls .drawing {
+    width: 23px;
+    height: 23px;
+  }
+  .controls .rain span {
+    white-space: normal;
+    line-height: 1.05;
+  }
+  .controls .timer {
+    gap: 5px;
+    margin-left: 2px;
+    height: 46px;
+    padding: 0 8px 0 10px;
+    border-radius: 20px;
+  }
+  .countdown {
+    font-size: 16px;
+  }
+  .timer svg {
+    width: 24px;
+    height: 24px;
+    padding: 6px;
+  }
+  .controls .reset {
+    width: 28px;
   }
   .koi-counter {
     gap: 0;
-    font-size: 11px;
-  }
-  .koi-counter button {
-    width: 29px;
-    height: 40px;
+    padding: 2px;
+    margin: 0 2px;
+    font-size: 12px;
   }
   .koi-counter output {
-    min-width: 31px;
+    min-width: 36px;
   }
-  .system-tools {
-    gap: 0;
-  }
-  .system-tools button {
-    width: clamp(31px, 9.8vw, 40px);
+  .koi-counter button {
+    width: 28px;
+    height: 32px;
   }
   .guide {
+    padding: 5px 10px;
     font-size: 11px;
     gap: 2px;
   }
   .panel {
-    --bottom: calc(var(--edge) + 122px);
+    --bottom: calc(var(--bottom-edge) + 128px);
   }
   .panel:not(#settings) {
     inset-inline: 0 !important;
@@ -1199,24 +1264,31 @@ button.clock-face:active {
   }
 }
 @media (max-width: 375px) {
-  .environment svg:last-child {
+  .environment > svg:last-child,
+  .current-scene svg:last-child {
     display: none;
   }
-  .controls .reset {
-    width: 26px;
+  .scenes > button,
+  .sound-tools button {
+    width: 30px;
   }
-  .controls {
-    gap: 0;
+  .controls:has(.reset) .timer svg {
+    display: none;
   }
-  .controls > button:not(.reset) {
-    font-size: 10.5px;
-    padding: 0 1px;
+  .koi-counter {
+    margin: 0;
+    font-size: 11px;
   }
-  .dock-row .environment {
-    padding: 0 2px;
+  .koi-counter button {
+    width: 25px;
   }
-  .scenes button {
-    width: clamp(45px, 14.5vw, 54px);
+  .koi-counter output {
+    min-width: 32px;
+  }
+  .controls .timer {
+    padding-inline: 6px;
+  }
+  .controls > button:not(.timer, .reset) {
     font-size: 10px;
   }
 }
@@ -1225,10 +1297,59 @@ button.clock-face:active {
     display: none;
   }
   main {
-    --edge: 7px;
+    --bottom-edge: 9px;
+    --top: 8px;
   }
   .panel:not(#settings) {
     --bottom: 10px;
+  }
+}
+@media (max-height: 490px) and (min-width: 600px) and (max-width: 940px) {
+  .dock {
+    width: auto;
+  }
+  .dock-row {
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+  }
+  .controls {
+    grid-row: auto;
+    grid-column: auto;
+    padding: 4px;
+    justify-self: center;
+  }
+  .controls > button:not(.timer, .reset) {
+    min-width: 44px;
+    font-size: 11px;
+    height: 49px;
+  }
+  .controls .timer {
+    height: 48px;
+    margin: 0;
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  .countdown {
+    font-size: 16px;
+  }
+  .koi-counter {
+    margin: 0;
+    padding: 2px;
+    gap: 0;
+  }
+  .koi-counter output {
+    min-width: 40px;
+    font-size: 12px;
+  }
+  .environment {
+    padding: 7px;
+  }
+  .environment span,
+  .environment > svg:last-child {
+    display: none;
+  }
+  .system-tools button {
+    width: 32px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1250,14 +1371,14 @@ button.clock-face:active {
   position: fixed;
   inset: 0 0 0 auto;
   margin: 0;
-  width: min(384px, calc(100vw - 22px));
+  width: min(360px, calc(100vw - 22px));
   height: 100dvh;
   max-height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 0;
   overflow: hidden;
   border-width: 0 0 0 1px;
-  border-radius: 0;
-  background: linear-gradient(145deg, #ffffff07, transparent 48%), var(--panel);
+  border-radius: 26px 0 0 26px;
+  background: var(--panel);
   box-shadow: -16px 0 66px #05101635;
   font-size: 14px;
   flex-direction: column;
@@ -1290,7 +1411,7 @@ button.clock-face:active {
   padding: 0;
 }
 #settings .panel-title strong {
-  font-size: 28px;
+  font-size: 25px;
   letter-spacing: -0.9px;
 }
 #settings .panel-title button {
@@ -1300,7 +1421,7 @@ button.clock-face:active {
   height: 36px;
 }
 #settings .tabs {
-  background: #0002;
+  background: var(--tint);
   border: 1px solid #ffffff0e;
   padding: 4px;
   border-radius: 15px;
@@ -1334,14 +1455,15 @@ button.clock-face:active {
   margin-top: 18px;
 }
 #settings label {
-  min-height: 50px;
+  min-height: 46px;
 }
 #settings .settings-body > label > input[type="checkbox"] {
   appearance: none;
   margin: 0;
   cursor: pointer;
   border-radius: 20px;
-  background: #ffffff26;
+  background: #bfbfb3;
+  color: #fff;
   width: 38px;
   height: 22px;
   flex: none;
@@ -1359,7 +1481,7 @@ button.clock-face:active {
 }
 #settings .settings-body > label > input[type="checkbox"]:checked {
   background: var(--accent);
-  color: var(--ink);
+  color: #fff;
 }
 #settings .settings-body > label > input[type="checkbox"]:checked:before {
   transform: translateX(16px);
@@ -1415,7 +1537,7 @@ button.clock-face:active {
   border: 1px solid var(--line);
   padding: 2px 7px;
   border-radius: 6px;
-  background: #ffffff0c;
+  background: var(--tint);
 }
 @media (max-width: 360px) {
   #settings .tabs svg {

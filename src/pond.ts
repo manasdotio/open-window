@@ -619,6 +619,28 @@ export function createPond(
       c.fill();
       c.restore();
     }
+    // Soft glints on open water, behind the lily pads.
+    if (banks === 1 && !night && wetness < 1) {
+      c.save();
+      c.fillStyle = "#fffbd6";
+      const phase = view.reduced ? 0 : time;
+      for (let i = 0; i < 32; i++) {
+        const glint = Math.cos(phase * 1.4 + i * 2.4);
+        if (glint < 0.55) continue;
+        const x = w * ((i * 0.618 + 0.12) % 1);
+        const y = h * ((i * 0.357 + 0.41) % 1) + 5 * Math.sin(phase + i);
+        const r = scale * (4 + (i % 4)) * glint;
+        c.globalAlpha = (glint - 0.55) * 2 * (1 - wetness);
+        c.beginPath();
+        c.moveTo(x, y - r);
+        c.quadraticCurveTo(x, y, x + r, y);
+        c.quadraticCurveTo(x, y, x, y + r);
+        c.quadraticCurveTo(x, y, x - r, y);
+        c.quadraticCurveTo(x, y, x, y - r);
+        c.fill();
+      }
+      c.restore();
+    }
     if (sky) sky.surface(c, time, night, wetness);
     refract(c, wake, w, h, waterScale());
     if (!sky) c.drawImage(garden, 0, 0);
@@ -704,20 +726,20 @@ export function createPond(
     const y = mid.y < 130 ? mid.y + scale * 50 : mid.y - scale * 50;
     c.save();
     c.globalAlpha = Math.min(1, (selected.until - time) * 3);
-    c.font = "500 14px Segoe UI, sans-serif";
+    c.font = "bold 14px Segoe UI, sans-serif";
     const label = view.climate.aliases[koi.name] || koi.name;
     const width = Math.min(w - 8, c.measureText(label).width + 28);
     const x = Math.max(width / 2 + 3, Math.min(w - width / 2 - 3, mid.x));
-    c.fillStyle = "#082f36eb";
+    c.fillStyle = "#fffaf0";
     c.beginPath();
     c.roundRect(x - width / 2, y - 15, width, 30, 15);
     c.fill();
     c.lineWidth = 1;
-    c.strokeStyle = "#d7fbe46b";
+    c.strokeStyle = "#dfd3b9";
     c.stroke();
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.fillStyle = "#fff7df";
+    c.fillStyle = "#303e38";
     c.fillText(label, x, y, width - 18);
     c.restore();
   }

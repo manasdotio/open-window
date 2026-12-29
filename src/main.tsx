@@ -5,11 +5,26 @@ import { Weather, useWeather } from "./Weather";
 import { Focus, ClockFace } from "./Focus";
 import { type Shortcut } from "./useHud";
 import { Logo } from "./Logo";
+import { Greenhouse, type GreenhouseTools } from "./LittleGreenhouse";
+import {
+  Feed,
+  Rain,
+  Water,
+  Lotus,
+  Lamp,
+  RecordDisc,
+  Lantern,
+  Rake,
+  Stylus,
+  Smooth,
+  Breeze,
+} from "./Illustration";
 import { useEffect, useRef, useState } from "react";
 import type { buildGarden, GardenSession } from "./garden";
 import { createRoot } from "react-dom/client";
 import {
   Droplets,
+  BookOpen,
   CloudFog,
   Flame,
   Plus,
@@ -17,12 +32,11 @@ import {
   ChevronRight,
   Sprout,
   Eraser,
-  PenTool,
-  Wind,
   Undo2,
-  HandPlatter,
+  Settings,
+  Minus,
+  ChevronUp,
   Waves,
-  LampWallUp,
   Volume2,
   VolumeX,
   Maximize,
@@ -33,7 +47,6 @@ import {
   Crosshair,
   Move,
   LampDesk,
-  Disc3,
   CloudRain,
   SlidersHorizontal,
   Bookmark,
@@ -43,10 +56,8 @@ import {
   Timer,
   Play,
   Pause,
-  ChevronDown,
   AudioLines,
   Check,
-  Coffee,
   EyeOff,
   RotateCcw,
   Sunrise,
@@ -85,28 +96,28 @@ const actionIcons: Record<string, typeof Droplets> = {
 };
 const koiList = spawnKoi(1, 1, 1, maxKoi).map((k) => k.name);
 const cabinObjects = [
-  { key: "rain", label: "Window rain", icon: CloudRain },
-  { key: "lamp", label: "Desk lamp", icon: LampDesk },
-  { key: "vinyl", label: "Record player", icon: Disc3 },
+  { key: "rain", label: "Window rain", icon: Rain },
+  { key: "lamp", label: "Desk lamp", icon: Lamp },
+  { key: "vinyl", label: "Record player", icon: RecordDisc },
   { key: "timer", label: "Focus timer", icon: Timer },
 ] as const;
 const riverObjects = [
-  { key: "rain", label: "River rain", icon: CloudRain },
-  { key: "lanterns", label: "Bridge lanterns", icon: LampWallUp },
-  { key: "stream", label: "River sound", icon: Waves },
+  { key: "rain", label: "River rain", icon: Rain },
+  { key: "lanterns", label: "Bridge lanterns", icon: Lantern },
+  { key: "stream", label: "River sound", icon: Water },
   { key: "timer", label: "Focus timer", icon: Timer },
 ] as const;
 const pondObjects = [
-  { key: "feed", label: "Feed koi", icon: HandPlatter },
-  { key: "rain", label: "Pond rain", icon: CloudRain },
-  { key: "stream", label: "Pond sound", icon: Waves },
+  { key: "feed", label: "Feed koi", icon: Feed },
+  { key: "rain", label: "Pond rain", icon: Rain },
+  { key: "stream", label: "Pond sound", icon: Water },
   { key: "timer", label: "Focus timer", icon: Timer },
 ] as const;
 const gardenObjects = [
-  { key: "rake", label: "Rake sand", icon: Waves },
-  { key: "stylus", label: "Stylus mode", icon: PenTool },
-  { key: "smooth", label: "Smooth sand", icon: Eraser },
-  { key: "clear", label: "Clear sand", icon: Wind },
+  { key: "rake", label: "Rake sand", icon: Rake },
+  { key: "stylus", label: "Stylus mode", icon: Stylus },
+  { key: "smooth", label: "Smooth sand", icon: Smooth },
+  { key: "clear", label: "Clear sand", icon: Breeze },
   { key: "timer", label: "Focus timer", icon: Timer },
 ] as const;
 type Key = (
@@ -147,14 +158,18 @@ function App() {
     maxKoi,
     1,
   );
-  const [banks, setBanks] = usePreference("banks", 2, 3);
+  const [banks, setBanks] = usePreference("banks", 1, 3);
   const [tab, setTab] = useState<"settings" | "spaces" | "focus">();
   const [scene, setScene] = useState<SceneName>(() => {
     const value = storage("scene");
     if (isVisibleScene(value)) return value;
+    if (value === "river") return "greenhouse";
     return "pond";
   });
   const extra = isNew(scene);
+  const greenhouse = scene === "greenhouse";
+  const tools = useRef<GreenhouseTools>(null);
+  const dismissing = useRef(false);
   const [speed, setSpeed] = usePreference("speed", 100, 175, 25);
   const [clarity, setClarity] = usePreference("clarity", 85, 100, 0);
   const [seasonChoice, setSeason] = usePreference("season", 0, 4);
@@ -268,15 +283,16 @@ function App() {
     snow: weather.snow,
     live: !!weather.data,
   };
-  const objects = extra
-    ? [pondObjects[3]]
-    : garden
-      ? gardenObjects
-      : pond
-        ? pondObjects
-        : river
-          ? riverObjects
-          : cabinObjects;
+  const objects =
+    extra || greenhouse
+      ? [pondObjects[3]]
+      : garden
+        ? gardenObjects
+        : pond
+          ? pondObjects
+          : river
+            ? riverObjects
+            : cabinObjects;
   function changeScene(next: SceneName, preset?: Space) {
     if (!isVisibleScene(next) || (next === scene && !preset)) return;
     document
@@ -414,15 +430,21 @@ function App() {
       data-period={period}
       data-sky={pond && banks === 3}
       onPointerDownCapture={(event) => {
-        // Dismissing a panel or restoring the HUD should not also draw on the sand.
-        if (
-          quiet ||
-          (event.target instanceof HTMLCanvasElement &&
-            document.querySelector(".panel:popover-open"))
-        ) {
+        // A gesture that restores the HUD or closes a panel shouldn't affect the scene.
+        const inHouse =
+          event.target instanceof Element &&
+          event.target.closest(".glasshouse");
+        const inScene = inHouse || event.target instanceof HTMLCanvasElement;
+        const dismiss =
+          quiet || (inScene && !!document.querySelector(".panel:popover-open"));
+        dismissing.current = !!inHouse && dismiss;
+        if (dismiss) {
           event.stopPropagation();
           setQuiet(false);
         }
+      }}
+      onClickCapture={(event) => {
+        if (dismissing.current && event.detail) event.stopPropagation();
       }}
     >
       {visited.includes("pond") && (
@@ -542,23 +564,61 @@ function App() {
         />
       )}
       {extra && <CanvasWorld key={scene} {...env} />}
-      {!pond && <Atmosphere {...env} />}
+      {greenhouse && (
+        <Greenhouse
+          {...env}
+          ref={tools}
+          onReady={dismissSplash}
+          rain={rain || !!mix.rain}
+        />
+      )}
+      {!pond && !greenhouse && <Atmosphere {...env} />}
       {garden && !!(tree & 2) && <Tree growth={timer.growth} season={season} />}
       {clock && <ClockFace now={timer.now} close={() => setClock(false)} />}
       <header>
         <div className="brand">
-          <Logo size={24} />
+          <Logo />
           Open Window
         </div>
         <SceneMenu scene={scene} select={changeScene} />
-        <div className="tools glass">
+        <div className="tools">
+          <div
+            className="surface sound-tools"
+            role="group"
+            aria-label="Sound controls"
+          >
+            <button
+              data-shortcut="sound"
+              title={muted ? "Unmute ambience" : "Mute ambience"}
+              aria-label={
+                cabin.record
+                  ? muted
+                    ? "Unmute ambience"
+                    : "Mute ambience"
+                  : muted
+                    ? "Unmute sound"
+                    : "Mute sound"
+              }
+              onClick={() => audio.toggleMute(cabin.sky === "rain")}
+            >
+              {muted ? <VolumeX /> : <Volume2 />}
+            </button>
+            <button
+              title="Sound mixer"
+              aria-label="Sound mixer"
+              popoverTarget="mixer"
+            >
+              <AudioLines />
+            </button>
+          </div>
           <button
+            className="surface"
             title="Settings"
             aria-label="Settings"
             popoverTarget="settings"
             onClick={() => setTab("settings")}
           >
-            <SlidersHorizontal />
+            <Settings />
           </button>
         </div>
       </header>
@@ -872,7 +932,9 @@ function App() {
       <section className="dock">
         {hints && (
           <div className="guide">
-            {extra ? (
+            {greenhouse ? (
+              "Tap to water · Drag to rearrange · Observe wildlife"
+            ) : extra ? (
               tips[scene]
             ) : garden ? (
               gardenTool === "smooth" ? (
@@ -916,9 +978,9 @@ function App() {
             )}
           </div>
         )}
-        <div className="dock-row glass">
+        <div className="dock-row">
           <button
-            className="environment"
+            className="environment surface"
             popoverTarget="environment"
             aria-label={
               "Scene and lighting, " +
@@ -926,23 +988,25 @@ function App() {
               period
             }
           >
-            <MoodIcon />
+            {pond && banks === 1 ? <Lotus /> : <MoodIcon />}
             <span>
               {pond
                 ? banksList[banks]
                 : scene === "stars"
                   ? "Night sky"
                   : period}
-              {pond && (
-                <small>
-                  {period}
-                  {lighting ? "" : " · Auto"}
-                </small>
-              )}
+              <small>
+                {pond && banks === 1 && <MoodIcon />}
+                {pond ? period : seasons[season]}
+              </small>
             </span>
-            <ChevronDown />
+            <ChevronUp />
           </button>
-          <div className="controls" role="group" aria-label="Scene controls">
+          <div
+            className="controls surface"
+            role="group"
+            aria-label="Scene controls"
+          >
             {pond && (
               <div
                 role="group"
@@ -955,7 +1019,7 @@ function App() {
                   disabled={population <= 1}
                   onClick={() => setPopulation(population - 1)}
                 >
-                  −
+                  <Minus />
                 </button>
                 <output aria-live="polite">{population} koi</output>
                 <button
@@ -964,9 +1028,35 @@ function App() {
                   disabled={population >= maxKoi}
                   onClick={() => setPopulation(population + 1)}
                 >
-                  +
+                  <Plus />
                 </button>
               </div>
+            )}
+            {greenhouse && (
+              <>
+                <button onClick={() => tools.current?.seeds()}>
+                  <Sprout />
+                  <span>Plant</span>
+                </button>
+                <button
+                  onClick={() => tools.current?.water()}
+                  aria-label="Water all plants"
+                >
+                  <Droplets />
+                  <span>Water</span>
+                </button>
+                <button
+                  onClick={() => audio.toggle("rain")}
+                  aria-pressed={!!mix.rain}
+                >
+                  <CloudRain />
+                  <span>{weather.rain ? "Rain audio" : "Rain"}</span>
+                </button>
+                <button popoverTarget="field-book">
+                  <BookOpen />
+                  <span>Journal</span>
+                </button>
+              </>
             )}
             {extra &&
               actions[scene].map(([key, name]) => {
@@ -1027,16 +1117,19 @@ function App() {
                   key === "clear" || key === "feed" ? undefined : state[key]
                 }
               >
-                {key === "timer" && timer.rest ? <Coffee /> : <Icon />}
+                {key !== "timer" && <Icon />}
                 {key === "timer" ? (
                   <>
-                    {timer.label}
-                    {timer.running ? <Pause size={13} /> : <Play size={13} />}
+                    <span className="countdown">
+                      <small>{timer.rest ? "Break" : "Focus"}</small>
+                      {timer.label}
+                    </span>
+                    {timer.running ? <Pause /> : <Play />}
                   </>
                 ) : key === "rake" ? (
-                  "Rake ×" + teeth
+                  <span>Rake ×{teeth}</span>
                 ) : pond && key === "stream" ? (
-                  "Water"
+                  <span>Water</span>
                 ) : (
                   <span>
                     {key === "rain" && weather.data && scene !== "cabin"
@@ -1058,33 +1151,10 @@ function App() {
             )}
           </div>
           <div
-            className="system-tools"
+            className="system-tools surface"
             role="group"
-            aria-label="Display and sound controls"
+            aria-label="Display controls"
           >
-            <button
-              title="Sound mixer"
-              aria-label="Sound mixer"
-              popoverTarget="mixer"
-            >
-              <AudioLines />
-            </button>
-            <button
-              data-shortcut="sound"
-              title={muted ? "Unmute ambience" : "Mute ambience"}
-              aria-label={
-                cabin.record
-                  ? muted
-                    ? "Unmute ambience"
-                    : "Mute ambience"
-                  : muted
-                    ? "Unmute sound"
-                    : "Mute sound"
-              }
-              onClick={() => audio.toggleMute(cabin.sky === "rain")}
-            >
-              {muted ? <VolumeX /> : <Volume2 />}
-            </button>
             {garden ? (
               <button
                 title="Undo garden change"
@@ -1094,7 +1164,7 @@ function App() {
               >
                 <Undo2 />
               </button>
-            ) : pond || extra ? (
+            ) : pond || extra || greenhouse ? (
               <button
                 title={paused ? "Resume scene" : "Pause scene"}
                 aria-label={paused ? "Resume scene" : "Pause scene"}
@@ -1139,7 +1209,7 @@ function App() {
           </div>
         </div>
       </section>
-      <div role="status" className={notice ? "notice glass" : "sr"}>
+      <div role="status" className={notice ? "notice surface" : "sr"}>
         {notice}
       </div>
     </main>

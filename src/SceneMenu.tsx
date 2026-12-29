@@ -1,8 +1,5 @@
 import {
-  Fish,
-  Armchair,
-  Trees,
-  Leaf,
+  Check,
   CloudRain,
   Flame,
   Stars,
@@ -12,6 +9,7 @@ import {
   ChevronRight,
   ChevronDown,
 } from "lucide-react";
+import { Koi, Cabin, River, Lotus, Seedling } from "./Illustration";
 import { scenes, visibleScenes as all, type SceneName } from "./preferences";
 import type { NewScene } from "./CanvasWorld";
 export const tips = {
@@ -48,10 +46,11 @@ export const actions: Record<NewScene, [string, string][]> = {
   ],
 };
 const icons = {
-  pond: Fish,
-  cabin: Armchair,
-  river: Trees,
-  garden: Leaf,
+  pond: Koi,
+  cabin: Cabin,
+  river: River,
+  greenhouse: Seedling,
+  garden: Lotus,
   window: CloudRain,
   fireplace: Flame,
   stars: Stars,
@@ -69,7 +68,7 @@ export function SceneMenu({
   const go = (step: number) =>
     select(all[(all.indexOf(scene) + step + all.length) % all.length]);
   return (
-    <nav className="scenes glass" aria-label="Choose scene">
+    <nav className="scenes surface" aria-label="Choose scene">
       <button
         title="Previous scene"
         aria-label="Previous scene"
@@ -82,7 +81,7 @@ export function SceneMenu({
         popoverTarget="scene-list"
         title="All scenes"
       >
-        <Icon />
+        {scene === "greenhouse" ? <Sprout /> : <Icon />}
         {scenes[scene]}
         <ChevronDown />
       </button>
@@ -107,6 +106,7 @@ export function SceneMenu({
             >
               <Mark />
               {scenes[id]}
+              {id === scene && <Check className="selected-mark" />}
             </button>
           );
         })}

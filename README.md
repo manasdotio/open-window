@@ -12,7 +12,7 @@ Open Window gives you calm, tactile places to leave open while you work, read, o
 
 Open the scene name at the top to see all four places, or use the arrows to move between them. The top-right button opens the Settings sidebar with General, Focus and Spaces. Close it with Escape, the close button or a tap outside.
 
-Tap or drag the water in Koi Pond and River to send ripples through the reflections. On River, drag from the sky or banks to move the camera. The River button in the dock controls the sound.
+Tap or drag the water in Koi Pond to send ripples through the reflections.
 
 - **Koi Pond** — Watch koi and small fish schools drift beneath moving caustics. Click a koi to meet it and select it under Settings → Name your koi. Watch for a fish nibbling a drifting leaf or resting in shade. Drag slowly to lead it, and Alt-click (or hold on touch) to feed. Adjust the koi population, cycle shoals, switch between *Spring*, *Lotus*, *Willow*, and *Sky* banks, override lighting, toggle rain and water audio, or press `H` to hide the UI.
 - **Cabin** — A 3D study overlooking an alpine village. Drag to look around and use Shift + scroll or pinch to zoom. Tap the window to let in outdoor sounds, the mug for fresh coffee, the tree to water it, or the cat to pet it. Tap the candle, lamp, fairy lights and tabletop fireplace to switch them on or off.
@@ -21,7 +21,10 @@ Tap or drag the water in Koi Pond and River to send ripples through the reflecti
   - Playback controls are built into the turntable lid. Select Vinyl to bring it back into view. The mixer controls ambient sound, including vinyl crackle. Close the lid, leave Cabin or let the sleep timer expire to stop playback.
   - **Journal** opens from the notebook or books. Notes and the reading list stay in this browser.
   - **Room** lets you customize the lights, cat name and postcard, switch on snowfall, and control the fireplace and outdoor sounds. Try thunder for distant lightning. Reduced motion disables flashes.
-- **River** — A 3D valley bridge scene with drifting petals, swallows, fireflies, morning mist, passing trains and floating night lanterns.
+- **Greenhouse** — Tap the empty pot to plant a seed. Tap a plant to water it, or use Water to tend all five pots. Each watering and each completed focus minute in any scene adds one drop. Blue cosmos unlocks at 25 total focus minutes and moonflower at 60.
+  - Drag one pot onto another to swap them. Open Plant to change pot colors, move pots or replace a flower.
+  - Tap the butterfly, ladybug and snail to add them to the Journal. Your blooms, visitors and pot arrangement stay in this browser.
+  - Rain adds moving droplets and rain sounds. Try night lighting for warm fairy lights.
 - **Garden** — Drag to rake the sand or tap to leave small tooth marks. Tap Rake to cycle widths `×3` / `×5` / `×7`. Choose Stylus to tap for rings or hold for a bloom. Use Smooth to level the sand. Flick a stone to throw it, or pause before releasing to place it gently. Choose a sand texture in the bottom left menu.
 ## Features
 
@@ -60,8 +63,8 @@ npm run preview
 
 - [React](https://react.dev/) 19 & [TypeScript](https://www.typescriptlang.org/)
 - [Vite](https://vite.dev/) 8
-- [Three.js](https://threejs.org/) (Cabin & River 3D scenes)
-- HTML5 Canvas 2D (Koi Pond and Garden)
+- [Three.js](https://threejs.org/) (Cabin)
+- HTML5 Canvas 2D (Koi Pond, Greenhouse and Garden)
 - Web Audio API (procedural sound & ambient playback)
 - [Lucide](https://lucide.dev/) icons
 
@@ -82,7 +85,10 @@ npm run preview
 │   ├── audio.ts         # Ambient playback & procedural Web Audio synthesis
 │   ├── pond*.ts         # Koi Pond rendering, koi AI, shoals & sky variant
 │   ├── room.ts          # 3D Cabin study scene
-│   ├── river.ts         # 3D River & valley scene
+│   ├── LittleGreenhouse.tsx # Potting bench, seed box and collection journal
+│   ├── greenhouse*.ts   # Flowers, visitors and persistent growth
+│   ├── glasshouse.ts    # Greenhouse scenery and lighting
+│   ├── river.ts         # Retained 3D River scene, hidden from the picker
 │   └── garden*.ts       # Interactive Zen sand garden
 └── index.html
 ```
