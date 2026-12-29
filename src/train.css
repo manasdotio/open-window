@@ -3,181 +3,75 @@
   --top: max(16px, env(safe-area-inset-top));
 }
 .compartment {
-  --foot: 86px;
-  --lip: clamp(56px, 8dvh, 74px);
-  --sides: clamp(60px, 11vw, 220px);
-  --ceiling: max(13%, 80px);
-  --desk: clamp(105px, 20dvh, 18vw);
-  --sill: calc(var(--desk) + var(--lip));
-  background: #251b23;
+  --controls-height: 64px;
+  background: #09090a;
 }
-.compartment:after {
-  z-index: 3;
-  background: radial-gradient(
-    ellipse 70% 74% at 44% 46%,
-    transparent 48%,
-    #0c091776 97%
-  );
+.train .compartment:after {
+  background: linear-gradient(transparent 78%, #02060c40);
 }
+
+/* Each photo has its own perspective. Keep the pane, blind and hit areas
+   in the same coordinate system as the photo, independent of the HUD. */
+.carriage {
+  --interior: url("/train/seat.webp");
+  --lamp-x: 85%;
+  --lamp-y: 22%;
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+.carriage:before,
 .carriage:after {
   content: "";
   position: absolute;
-  inset: 0 0 calc(-1 * var(--foot));
-  pointer-events: none;
-  z-index: 3;
-  background: url("/train/patina.webp");
-  mix-blend-mode: soft-light;
-  opacity: 0.105;
-}
-.carriage {
-  position: absolute;
-  inset: 0 0 var(--foot);
-  isolation: isolate;
-}
-.train-wall,
-.train-desk {
-  position: absolute;
   inset: 0;
+  z-index: -1;
   pointer-events: none;
-  transition: filter 0.5s;
+  transition:
+    filter 0.55s,
+    opacity 0.55s;
 }
-.train-wall {
-  background:
-    linear-gradient(#0e1b2b99, transparent 18%, transparent 87%, #221d28),
-    radial-gradient(ellipse 17% 46% at 6% 65%, #efab5ac9, transparent),
-    radial-gradient(ellipse at 52% 51%, #42677580, transparent 68%),
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 calc(25% - 3px),
-      #0a293255 calc(25% - 3px) calc(25% - 1px),
-      #9ca79740 calc(25% - 1px) 25%
-    ),
-    linear-gradient(110deg, #0a191c, #1e2d2b 43%, #122526 73%, #0a1720);
-}
-.train-wall:before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: calc(var(--ceiling) * 0.41);
-  background:
-    linear-gradient(
-      #140d10,
-      #250f074d 40%,
-      #0f05089e 84%,
-      #ca9a5c 88%,
-      #311b10 94%
-    ),
-    url("/train/wood.webp") center/cover;
-  box-shadow:
-    0 4px #2114199c,
-    0 12px 20px #1c131961;
-}
-.train-wall:after {
-  content: "";
-  position: absolute;
-  inset: calc(var(--ceiling) - 12px) calc(var(--sides) - 13px)
-    calc(var(--sill) - 12px);
-  border-radius: clamp(32px, 5vw, 84px);
-  background: linear-gradient(
-    165deg,
-    #fdc676,
-    #9f774f 19%,
-    #513d35 65%,
-    #b48d61
-  );
-  box-shadow:
-    0 -2px 1px #edd39c75,
-    0 0 0 3px #2c2b2a,
-    0 6px 9px #0f1115ba,
-    0 1px 0 5px #ad936c7a,
-    inset 0 0 0 4px #201e26a6;
-}
-.curtain {
-  position: absolute;
-  inset: 0 auto var(--desk) 0;
-  width: calc(var(--sides) + 16px);
-  z-index: 1;
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    94% 13%,
-    84% 25%,
-    70% 36%,
-    53% 45%,
-    33% 53%,
-    25% 58%,
-    25% 66%,
-    43% 98%,
-    19% 99%,
-    0 98%
-  );
-  background:
-    linear-gradient(
-      175deg,
-      #150f2288,
-      transparent 32%,
-      #29141755 60%,
-      #3c243a 64%,
-      transparent 68%,
-      #1c14235e
-    ),
-    url("/train/fabric.webp") center/100% 100%;
-  border-right: 3px solid #dfa270;
-}
-.curtain:before {
-  content: "";
-  position: absolute;
-  inset: 59% 74% 35% -4%;
-  background: linear-gradient(
-    #422127 3%,
-    #e3a657 7%,
-    #9a572d 16%,
-    #ebb963 33%,
-    #a56132 82%,
-    #f5cb79 86%,
-    #3a2026 96%
-  );
-  transform: rotate(8deg);
-}
-.curtain.right {
-  left: auto;
-  right: 0;
-  transform: scaleX(-1);
-  filter: brightness(0.63) saturate(0.74);
-}
-.rail-grip {
-  position: absolute;
-  bottom: calc(var(--sill) + 2%);
-  right: calc(var(--sides) * 0.53);
-  width: clamp(9px, 1.15vw, 18px);
-  height: 19%;
-  z-index: 2;
-  background: linear-gradient(90deg, #483736, #c79867, #795643 75%, #342328);
-  border: 1px solid #271d26;
-  border-radius: 16px;
-  box-shadow: 4px 6px 6px #09162487;
-}
-.rail-grip:before,
-.rail-grip:after {
-  content: "";
-  position: absolute;
-  inset: -4px -45% auto;
-  height: 12%;
+.carriage:before {
   background:
     radial-gradient(
-      circle at 50% 50%,
-      #e2af68 1px,
-      #391e12 2px,
-      transparent 3px
+      ellipse 11% 24% at var(--lamp-x) var(--lamp-y),
+      var(--lamp-shadow, transparent),
+      transparent
     ),
-    linear-gradient(100deg, #75472a, #c5935c 26%, #815137 64%, #322018);
-  border: 2px solid #402d2a;
-  border-radius: 5px;
+    var(--interior) center / 100% 100%;
+  filter: brightness(0.91);
 }
-.rail-grip:after {
-  top: auto;
-  bottom: -4px;
+.carriage:after {
+  background: radial-gradient(
+    ellipse at 34% 34%,
+    var(--daylight, #32578838),
+    transparent 75%
+  );
+  mix-blend-mode: screen;
 }
+.train[data-period="Morning light"] {
+  --daylight: #ffddb74d;
+}
+.train[data-period="Afternoon light"] {
+  --daylight: #c5e6ff59;
+}
+.train[data-period="Golden hour"] {
+  --daylight: #ffad4652;
+}
+.compartment[data-shade="1"] .carriage:after {
+  opacity: 0.55;
+}
+.compartment[data-shade="2"] .carriage:after {
+  opacity: 0;
+}
+.compartment[data-lamp="false"] {
+  --lamp-shadow: #050812ce;
+}
+.compartment[data-lamp="false"] .carriage:before,
+.compartment[data-lamp="false"] .roller {
+  filter: grayscale(0.6) sepia(0.24) hue-rotate(170deg) brightness(0.54);
+}
+
 .carriage button {
   position: absolute;
   display: block;
@@ -185,183 +79,59 @@
   border-radius: 8px;
   touch-action: manipulation;
 }
-.carriage button:focus-visible {
+.compartment button:focus-visible {
   outline-color: #ffe8b1;
 }
-.carriage .train-window {
-  inset: var(--ceiling) var(--sides) var(--sill);
-  width: calc(100% - 2 * var(--sides));
-  height: calc(100% - var(--ceiling) - var(--sill));
-  border-radius: clamp(21px, calc(5vw - 11px), 73px);
-  overflow: hidden;
-  background: #152132;
-  box-shadow:
-    0 -3px 2px #201c20,
-    0 0 0 3px #0a0b0e,
-    0 0 0 5px #48403e,
-    0 0 0 6px #191818,
-    0 2px 1px 7px #fcd49666;
-}
-.carriage .train-window:enabled:hover {
+.carriage button:enabled:is(:hover, :active) {
+  background-color: transparent;
   transform: none;
 }
-.carriage .reading-light {
-  left: calc(var(--sides) * 0.62);
-  top: 61%;
-  width: calc(var(--sides) * 0.37);
-  height: 20%;
-  z-index: 2;
+.carriage .train-window {
+  top: 8.4%;
+  left: 5.1%;
+  width: 67.7%;
+  height: 48.4%;
+  clip-path: url(#seat-wide);
+  background: #121820;
+}
+.carriage .train-window:focus-visible:after {
+  box-shadow: inset 0 0 60px 24px #ffdf968f;
+}
+.reading-light {
+  left: var(--lamp-x);
+  top: var(--lamp-y);
   translate: -50% -50%;
-  background: linear-gradient(
-    90deg,
-    #472620,
-    #efb360 24%,
-    #ffd79b 32%,
-    #ad713a 56%,
-    #45221b
-  );
-  border: 3px solid #35202a;
-  box-shadow:
-    4px 8px 12px #1b121acc,
-    inset 0 0 0 3px #ecc17b7a;
-  border-radius: 24% / 12%;
-}
-.reading-light span {
-  position: absolute;
-  inset: 10% -8%;
-  border: 3px solid #8c5538;
-  background:
-    repeating-linear-gradient(90deg, #a058121c 0 1px, transparent 2px 4px),
-    linear-gradient(
-      90deg,
-      #f6a643,
-      #ffe793 17%,
-      #fffbd7 45%,
-      #ffefa1 74%,
-      #e69d46
-    );
-  border-radius: 17% / 12%;
-  box-shadow:
-    0 0 20px #ffb74ba3,
-    0 0 80px 30px #ffac4985;
-}
-.reading-light span:before,
-.reading-light span:after {
-  content: "";
-  position: absolute;
-  inset: 6% -4% auto;
-  height: 5%;
-  background: linear-gradient(
-    90deg,
-    #5a321a,
-    #ffd58a 28%,
-    #fae6b1 40%,
-    #cc8945 53%,
-    #633416
-  );
-  border-top: 1px solid #ffdb80;
-}
-.reading-light span:after {
-  top: auto;
-  bottom: 6%;
-}
-.train-desk {
-  top: auto;
-  overflow: hidden;
-  bottom: calc(0px - var(--foot));
-  height: calc(var(--desk) + var(--foot));
-  background:
-    linear-gradient(#1f0f0db8, transparent 9%, transparent 51%, #1a1016de),
-    radial-gradient(ellipse 12% 100% at 7% 0%, #ffdc91ba, transparent 62%),
-    radial-gradient(
-      ellipse 59% 125% at 18% 11%,
-      #ffaa3955,
-      #250e045e 59%,
-      #140812a3
-    ),
-    url("/train/wood.webp") center/100% 100%;
-  border-top: 3px solid #ad713f;
-  box-shadow:
-    0 -5px #4d2c2c,
-    0 -11px 20px #100e1847;
-}
-.train-desk:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(
-    0deg,
-    #230e2047 0 2px,
-    #ffdea32b 3px,
-    transparent 4px 66px
-  );
-  transform: perspective(270px) rotateX(35deg) scale(1.7);
-}
-.train-desk:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse 9% 8% at 26% 49%, #19090893, transparent),
-    radial-gradient(ellipse 16% 14% at 52% 56%, #100607a8, transparent),
-    radial-gradient(ellipse 10% 11% at 79% 43%, #0f0713c4, transparent);
-}
-.carriage :is(.train-coffee, .train-book, .train-books) {
-  bottom: 1%;
-  translate: -50%;
-  transition:
-    filter 0.4s,
-    transform 0.24s;
-}
-.carriage :is(.train-coffee, .train-book, .train-books):hover {
-  transform: translateY(-4px);
-}
-.carriage button > img {
-  width: 100%;
-  height: auto;
-  display: block;
-  pointer-events: none;
+  width: 8%;
+  height: 12%;
+  min-width: 44px;
+  min-height: 44px;
 }
 .train-coffee {
-  left: 24%;
-  width: min(15vw, 1.04 * var(--desk));
+  left: 25%;
+  top: 58.5%;
+  width: 7.5%;
+  height: 13.5%;
 }
 .train-book {
-  left: 49%;
-  width: min(33vw, 2.3 * var(--desk));
+  left: 33.5%;
+  top: 61%;
+  width: 22%;
+  height: 13%;
 }
-.train-books {
-  left: 78%;
-  width: min(20vw, 1.43 * var(--desk));
+.train-tickets {
+  left: 55.5%;
+  top: 62%;
+  width: 9%;
+  height: 7.5%;
+  min-height: 36px;
 }
-.carriage .train-books {
-  bottom: calc(var(--desk) * 0.16);
-}
-.carriage :is(.train-book, .train-coffee, .train-books) img {
-  filter: brightness(0.91) sepia(0.12) drop-shadow(2px 3px 2px #14080599)
-    drop-shadow(10px 5px 7px #1e0c0abb);
-}
-.carriage .train-books img {
-  filter: brightness(0.76) drop-shadow(4px 4px 3px #10060ae0)
-    drop-shadow(14px 3px 10px #0a0407bd);
-}
-.carriage .train-coffee img {
-  filter: drop-shadow(0 3px 3px #190808cc) drop-shadow(18px 7px 7px #2509099e);
-}
-.compartment[data-lamp="false"]
-  :is(
-    .train-wall,
-    .train-desk,
-    .train-coffee,
-    .train-book,
-    .train-books,
-    .reading-light
-  ) {
-  filter: brightness(0.52) grayscale(0.57) sepia(0.32) hue-rotate(166deg);
-}
-.compartment[data-lamp="false"] .reading-light span {
-  background: linear-gradient(90deg, #5a514e, #d3ccc7, #6c605b);
-  box-shadow: none;
+.carriage
+  :is(.reading-light, .train-coffee, .train-book, .train-tickets):hover {
+  background-image: radial-gradient(
+    ellipse closest-side,
+    #ffdfa822,
+    transparent
+  );
 }
 .train-window canvas {
   position: absolute;
@@ -374,65 +144,65 @@
   content: "";
   position: absolute;
   inset: 0;
-  box-shadow:
-    inset 0 5px 14px #000d,
-    inset 0 0 55px #0208129e;
-  background: linear-gradient(
-    116deg,
-    #ffd4900d,
-    transparent 22%,
-    #ffdfbb0a 55%,
-    transparent 74%
-  );
-  border-radius: inherit;
+  background:
+    linear-gradient(93deg, transparent 91%, #05071066 100%),
+    linear-gradient(
+      3deg,
+      #03070b88,
+      transparent 17%,
+      transparent 80%,
+      #03070b88
+    );
+  box-shadow: inset 0 0 30px #04091694;
   pointer-events: none;
 }
-.train-window .glass-reflection {
+/* A faint second exposure of the seat and reading light in the glass. */
+.glass-reflection {
   position: absolute;
-  left: 5%;
-  top: 36%;
-  width: 4%;
-  height: 28%;
-  border-radius: 18%;
-  background: linear-gradient(90deg, #ffad46, #fff4ce 35%, #ffbb58);
-  box-shadow:
-    0 0 40px 22px #ffa945aa,
-    12px 2px 2px #ffc57a70;
-  opacity: 0.105;
-  filter: blur(3px);
-  transition: opacity 0.4s;
+  inset: 0;
+  background: var(--interior) center / 100% 100%;
+  mask-image: linear-gradient(95deg, transparent 30%, black 87%);
+  mix-blend-mode: screen;
+  filter: blur(2px);
+  opacity: 0.22;
+  transition: opacity 0.45s;
   pointer-events: none;
 }
 .compartment[data-lamp="false"] .glass-reflection {
-  opacity: 0;
+  opacity: 0.045;
 }
 .roller {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
+  inset: 0 0 auto;
   background:
-    repeating-linear-gradient(#2b2520a3 0 1px, transparent 1px 5px),
-    linear-gradient(90deg, #302620, #88705a, #352c26);
-  border-bottom: 6px solid #4b3629;
-  box-shadow: 0 3px 10px #0008;
-  transition: height 0.5s ease-in-out;
+    repeating-linear-gradient(#2018122e 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 98% 30%, #ffcf854d, transparent 53%),
+    linear-gradient(90deg, #282827f5, #625d53ef 12%, #514b42f0 80%, #282421f5),
+    url("/train/patina.webp");
+  border-bottom: 5px solid #2b2823;
+  box-shadow: 0 5px 12px #0009;
+  transition:
+    height 0.5s ease-in-out,
+    filter 0.55s;
 }
 .roller:after {
   content: "";
   position: absolute;
   bottom: -11px;
-  left: 47%;
-  width: 6%;
+  left: 50%;
+  translate: -50%;
+  width: clamp(32px, 6%, 62px);
   height: 8px;
-  border: 2px solid #c19462;
+  border: 2px solid #8b8579;
   border-radius: 4px;
+  box-shadow: 1px 2px 3px #0008;
 }
 .steam {
   position: absolute;
   inset: 0;
   pointer-events: none;
   opacity: 0.44;
+  filter: blur(3px);
 }
 .steam.fresh {
   animation: refill 5s both;
@@ -441,19 +211,23 @@
   position: absolute;
   bottom: 85%;
   left: 46%;
-  width: 8%;
-  height: 88%;
-  border-left: 4px solid #fff5db91;
-  border-radius: 60%;
-  filter: blur(3px);
+  width: 14%;
+  height: 70%;
+  border-left: 5px solid #fff5db91;
+  border-radius: 80% 0 0 60%;
+  mask-image: linear-gradient(transparent, black 40% 80%, transparent);
   animation: steam 4s ease-in-out infinite;
 }
 .steam i:nth-child(2) {
   left: 37%;
+  rotate: -12deg;
+  height: 98%;
   animation-delay: -1.7s;
 }
 .steam i:last-child {
   left: 57%;
+  rotate: 9deg;
+  height: 84%;
   animation-delay: -3s;
 }
 .compartment[data-still="true"] .steam i {
@@ -482,31 +256,30 @@
     opacity: 0;
   }
 }
-.carriage .trip-status {
+.compartment .trip-status {
+  position: absolute;
   left: 50%;
-  bottom: calc(var(--desk) + (var(--lip) - 8px) / 2);
-  translate: -50% 50%;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  height: clamp(29px, 4dvh, 38px);
-  padding: 0 18px;
-  border-radius: 5px;
-  background: #1d3438;
-  color: #fff1cf;
-  border: 2px solid #12262c;
-  box-shadow:
-    0 1px 0 #c4a87d99,
-    inset 0 1px 4px #120e2066;
-  font-weight: 800;
-  font-size: clamp(12px, 1.1vw, 15px);
-  letter-spacing: 0.03em;
+  bottom: calc(var(--controls-height) + var(--bottom-edge) + 5px);
+  translate: -50%;
+  gap: 12px;
+  padding: 6px 14px;
+  color: #fff8e9;
+  background: #080c1294;
+  backdrop-filter: blur(10px);
+  font-size: clamp(12px, 1vw, 15px);
+  font-weight: 700;
+  transition: opacity 0.35s;
 }
-.carriage .trip-status:hover {
-  background: #29474a;
+.compartment .trip-status:enabled:is(:hover, :active) {
+  background: #0e151bdd;
   transform: none;
 }
-.carriage .trip-status svg {
+.train[data-quiet="true"] .trip-status,
+.train[data-idle="true"]:not(:has(:popover-open, :focus-visible)) .trip-status {
+  pointer-events: none;
+  opacity: 0;
+}
+.trip-status svg {
   width: 17px;
 }
 .track-line {
@@ -660,50 +433,83 @@
 }
 @media (max-width: 940px) {
   .compartment {
-    --foot: 148px;
-    --ceiling: max(13%, 76px);
+    --controls-height: 126px;
   }
 }
-@media (max-width: 740px) {
-  .compartment {
-    --sides: 26px;
-    --desk: min(26vw, 144px);
+@media (max-aspect-ratio: 13/10) {
+  .carriage {
+    --interior: url("/train/seat-square.webp");
+    --lamp-x: 87%;
+    --lamp-y: 21%;
   }
-  .train-wall :is(.curtain, .rail-grip),
-  .reading-light {
-    display: none;
+  .carriage .train-window {
+    top: 8.5%;
+    left: 4%;
+    width: 68.4%;
+    height: 47.8%;
+    clip-path: url(#seat-square);
   }
   .train-coffee {
-    left: 15%;
-    width: 24vw;
+    left: 18.5%;
+    top: 59%;
+    width: 9%;
+    height: 12%;
   }
   .train-book {
-    left: 49%;
-    width: 44vw;
+    left: 28%;
+    top: 61%;
+    width: 27%;
+    height: 12%;
   }
-  .train-books {
-    left: 85%;
-    width: 24vw;
+  .train-tickets {
+    left: 55%;
+    top: 62%;
+    width: 11%;
+    height: 6%;
   }
-  .carriage :is(.train-coffee, .train-book, .train-books) {
-    bottom: 3%;
+}
+@media (max-aspect-ratio: 7/10) {
+  .carriage {
+    --interior: url("/train/seat-tall.webp");
+    --lamp-x: 93%;
+    --lamp-y: 28%;
+    inset: -5% 0 -9%;
+  }
+  .carriage .train-window {
+    top: 18%;
+    left: 3%;
+    width: 76%;
+    height: 37.8%;
+    clip-path: url(#seat-tall);
+  }
+  .train-coffee {
+    top: 58%;
+    left: 15%;
+    width: 13%;
+    height: 9%;
+  }
+  .train-book {
+    top: 59.5%;
+    left: 29%;
+    width: 35%;
+    height: 9%;
+  }
+  .train-tickets {
+    top: 60%;
+    left: 64%;
+    width: 16%;
+    height: 5%;
   }
 }
 @media (max-width: 520px) {
   .compartment {
-    --foot: 137px;
-    --sides: 17px;
-    --desk: 25vw;
+    --controls-height: 112px;
   }
   .train .scenes .current-scene {
     font-size: 14px;
   }
   .train .current-scene svg:last-child {
     display: none;
-  }
-  .carriage .trip-status {
-    gap: 10px;
-    padding-inline: 12px;
   }
 }
 @media (max-width: 365px) {
@@ -716,30 +522,23 @@
     --top: 8px;
     --bottom-edge: 9px;
   }
+}
+@media (max-height: 490px) and (min-width: 600px) {
   .compartment {
-    --foot: 64px;
-    --ceiling: 67px;
-    --desk: 21dvh;
-    --lip: 46px;
-  }
-  .carriage .trip-status {
-    height: 25px;
-    font-size: 11px;
-  }
-  .train-book {
-    width: min(34vw, 44dvh);
-  }
-  .train-coffee {
-    width: min(18vw, 23dvh);
-  }
-  .train-books {
-    width: min(19vw, 30dvh);
+    --controls-height: 56px;
   }
 }
-@media (max-height: 490px) and (max-width: 599px) {
-  .compartment {
-    --foot: 134px;
-    --desk: 16dvh;
+@media (max-height: 710px) and (max-width: 940px), (max-height: 510px) {
+  .compartment .trip-status {
+    top: calc(var(--top) + 50px);
+    bottom: auto;
+    padding-block: 4px;
+  }
+}
+@media (max-height: 560px) and (max-width: 940px) and (min-height: 491px),
+  (max-height: 490px) and (max-width: 599px) {
+  .carriage {
+    bottom: calc(150px - 25dvh);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -748,8 +547,9 @@
     animation: none;
   }
   .roller,
-  .train-wall,
-  .train-desk,
+  .carriage:before,
+  .carriage:after,
+  .glass-reflection,
   .carriage button {
     transition: none;
   }

@@ -277,7 +277,8 @@ function Journey({ timer, route, setRoute, resume, shade, setShade }: Ride) {
 
 function WindowView(props: TrainProps) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const { timer, route, period, season, rain, snow, paused, sleeping } = props;
+  const { timer, route, period, season, rain, paused, sleeping } = props;
+  const wetSky = period !== "Cozy night" && rain;
   const arrived = timer.arrived !== undefined;
   const stopped =
     paused || arrived || (timer.route !== undefined && !timer.running);
@@ -292,14 +293,17 @@ function WindowView(props: TrainProps) {
     if (sleeping) return;
     const el = ref.current!,
       c = el.getContext("2d", { alpha: false })!;
-    const { paint, dispose } = scenery(current.current);
+    let last = 0,
+      previous = "";
+    const { paint, dispose } = scenery(current.current, () => {
+      // A newly decoded night view needs one frame even when motion is paused.
+      previous = "";
+    });
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     // Repainting the sky or changing seasons should keep the same view.
     if (motion.current.route !== route)
       motion.current = { route, time: 0, distance: 0 };
     const position = motion.current;
-    let last = 0,
-      previous = "";
     function resize() {
       const ratio = Math.min(1.5, devicePixelRatio, 1900 / el.clientWidth);
       el.width = Math.max(1, Math.ceil(el.clientWidth * ratio));
@@ -313,11 +317,19 @@ function WindowView(props: TrainProps) {
     function draw(now: number) {
       const view = current.current;
       if (!due(now, view.fps || 30)) return;
-      const { timer } = view;
+      const { timer, rain, snow } = view;
       const fixed = reduce.matches || view.paused;
       const rest = timer.arrived !== undefined;
       const hold = timer.route !== undefined && !timer.running;
-      const key = [rest, view.lamp, view.shade, hold, view.paused].join();
+      const key = [
+        rest,
+        view.lamp,
+        view.shade,
+        hold,
+        view.paused,
+        rain,
+        snow,
+      ].join();
       if ((fixed || ((rest || hold) && !rain && !snow)) && previous === key)
         return;
       previous = key;
@@ -341,8 +353,42 @@ function WindowView(props: TrainProps) {
       dispose();
       el.width = el.height = 0;
     };
-  }, [route, period, season, rain, snow, sleeping]);
+  }, [route, period, season, wetSky, sleeping]);
   return <canvas ref={ref} aria-hidden="true" />;
+}
+
+// The rubber seals are curved, and the far edge of each pane recedes.
+// Paths use local pixels measured inside the glass, scaled to the button.
+function WindowMasks() {
+  return (
+    <svg
+      width="0"
+      height="0"
+      aria-hidden="true"
+      style={{ position: "absolute" }}
+    >
+      <defs>
+        <clipPath id="seat-wide" clipPathUnits="objectBoundingBox">
+          <path
+            transform={`scale(${1 / 1132} ${1 / 455})`}
+            d="M66 0 L1079 49 Q1135 52 1132 118 L1117 352 Q1114 399 1065 403 L96 455 Q18 458 15 396 L0 68 Q-2 0 66 0Z"
+          />
+        </clipPath>
+        <clipPath id="seat-square" clipPathUnits="objectBoundingBox">
+          <path
+            transform={`scale(${1 / 858} ${1 / 600})`}
+            d="M63 0 L807 70 Q861 77 858 154 L842 457 Q839 515 786 523 L106 600 Q26 606 21 525 L0 85 Q-2 0 63 0Z"
+          />
+        </clipPath>
+        <clipPath id="seat-tall" clipPathUnits="objectBoundingBox">
+          <path
+            transform={`scale(${1 / 715} ${1 / 632})`}
+            d="M54 0 L662 95 Q719 102 715 189 L704 475 Q701 546 655 553 L67 632 Q6 639 6 567 L0 68 Q0 0 54 0Z"
+          />
+        </clipPath>
+      </defs>
+    </svg>
+  );
 }
 
 export function Train(props: TrainProps) {
@@ -357,14 +403,11 @@ export function Train(props: TrainProps) {
         className="scene active compartment"
         aria-label="Midnight Train"
         data-lamp={lamp}
+        data-shade={shade}
         data-still={paused}
       >
+        <WindowMasks />
         <div className="carriage">
-          <div className="train-wall" aria-hidden="true">
-            <div className="curtain" />
-            <div className="curtain right" />
-            <div className="rail-grip" />
-          </div>
           <button
             className="train-window"
             aria-label="Adjust window blind"
@@ -375,20 +418,16 @@ export function Train(props: TrainProps) {
             <span className="glass-reflection" />
             <span
               className="roller"
-              style={{ height: [0, 48, 99][shade] + "%" }}
+              style={{ height: [0, 48, 100][shade] + "%" }}
             />
           </button>
-          <TrainProgress {...props} />
-          <div className="train-desk" aria-hidden="true" />
           <button
             className="reading-light"
             aria-label="Reading lamp"
             title="Reading lamp"
             aria-pressed={lamp}
             onClick={switchLamp}
-          >
-            <span />
-          </button>
+          />
           <button
             className="train-coffee"
             aria-label="Refill coffee"
@@ -398,7 +437,6 @@ export function Train(props: TrainProps) {
               notify("Fresh coffee");
             }}
           >
-            <img src="/train/coffee.webp" alt="" draggable={false} />
             <span key={coffee} className={coffee ? "steam fresh" : "steam"}>
               <i />
               <i />
@@ -410,18 +448,15 @@ export function Train(props: TrainProps) {
             aria-label="Open travel journal"
             title="Travel journal"
             popoverTarget="travel-notes"
-          >
-            <img src="/train/journal.webp" alt="" draggable={false} />
-          </button>
+          />
           <button
-            className="train-books"
+            className="train-tickets"
             aria-label="Collected tickets"
             title="Collected tickets"
             popoverTarget="ticket-book"
-          >
-            <img src="/train/books.webp" alt="" draggable={false} />
-          </button>
+          />
         </div>
+        <TrainProgress {...props} />
       </section>
       <Journey {...props} />
     </>

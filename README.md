@@ -86,13 +86,13 @@ After editing, rebuild and click **Reload** on the extension in Chrome. The buil
 
 ### Midnight Train artwork
 
-The [carriage preview](docs/midnight-train-preview.jpg) shows the rendered desk alongside the live window. The app loads the desk objects and material textures from `public/train`. To rebuild them after changing `scripts/carriage-models.js`, run `node scripts/render-carriage.mjs` with Playwright Chromium installed. Set `CHROME_PATH` to use a local Chromium executable.
+The [carriage preview](docs/midnight-train-preview.jpg) shows the Tokyo route from a passenger seat. The scene selects a wide, square or portrait interior based on the screen's aspect ratio. Each route has its own moving nighttime panorama. See the [artwork and generation prompts](docs/train-artwork.md) for asset paths and layout notes.
 
 ## Tech stack
 
 - [React](https://react.dev/) 19 & [TypeScript](https://www.typescriptlang.org/)
 - [Vite](https://vite.dev/) 8
-- [Three.js](https://threejs.org/) (Cabin and pre-rendered Midnight Train objects)
+- [Three.js](https://threejs.org/) (Cabin)
 - HTML5 Canvas 2D (Koi Pond, Midnight Train and Garden)
 - Web Audio API (procedural sound & ambient playback)
 - [Lucide](https://lucide.dev/) icons

@@ -16,6 +16,12 @@ import { routes } from "./journey";
 const W = 2400,
   H = 540,
   shore = 366;
+// Initial landmark position and travel speed in the 540px-high view.
+const nightViews = [
+  { image: "/train/tokyo.webp", landmark: 456, speed: 15 },
+  { image: "/train/alpine.webp", landmark: 793, speed: 8 },
+  { image: "/train/coast.webp", landmark: 890, speed: 6 },
+];
 const palettes = {
   night: [
     "#060f23",
@@ -364,15 +370,29 @@ function town(p: Paint, route: number) {
 function trackside(p: Paint, route: number) {
   const c = layer(W, H),
     rand = seeded(380);
+  const night = p === palettes.night;
   for (let i = 0; i < 620; i++) {
     const x = rand() * W;
-    const height = route === 2 ? 35 : route === 1 ? 87 : 48;
+    const height = night ? 31 : route === 2 ? 35 : route === 1 ? 87 : 48;
     pine(c, x, H + 8, 20 + rand() * height, p[6], rand);
   }
-  for (let j = 0; j < (route === 1 ? 13 : 4); j++) {
+  for (let j = 0; j < (route === 1 && !night ? 13 : 4); j++) {
     const x = rand() * W;
     for (let i = 0; i < 7; i++)
-      pine(c, x + rand() * 130, H + 34, 132 + rand() * 248, p[6], rand);
+      pine(
+        c,
+        x + rand() * 130,
+        H + 34,
+        night ? 74 + rand() * 118 : 132 + rand() * 248,
+        p[6],
+        rand,
+      );
+  }
+  if (night) {
+    const blurred = layer(W, H);
+    blurred.filter = "blur(4px)";
+    blurred.drawImage(c.canvas, 0, 0);
+    return blurred.canvas;
   }
   return c.canvas;
 }
@@ -421,6 +441,7 @@ export type ViewState = {
 };
 export function scenery(
   v: Pick<ViewState, "period" | "rain" | "season" | "route">,
+  invalidate: () => void,
 ) {
   const p =
     v.period === "Cozy night"
@@ -430,12 +451,45 @@ export function scenery(
         : v.period === "Morning light"
           ? palettes.dawn
           : palettes.day;
-  const background = sky(p, v.rain),
-    far = ridge(p, v.route, false, v.season),
-    hills = ridge(p, v.route, true, v.season);
-  const buildings = town(p, v.route),
-    trees = trackside(p, v.route),
-    station = platform(p, v.route);
+  const station = platform(p, v.route);
+  const layers: [HTMLCanvasElement, number][] = [];
+  function buildLandscape() {
+    layers.push(
+      [sky(p, v.rain), 0],
+      [ridge(p, v.route, false, v.season), 2],
+      [ridge(p, v.route, true, v.season), 7],
+      [town(p, v.route), 21],
+    );
+  }
+  const night = p === palettes.night;
+  const nightView = nightViews[v.route];
+  const trees = !night || v.route === 1 ? trackside(p, v.route) : null;
+  const photo = new Image();
+  let panorama: HTMLCanvasElement | undefined;
+  if (night) {
+    photo.onload = () => {
+      // Feather the two ends once, so the skyline loops without a hard seam.
+      const w = Math.round((photo.naturalWidth * H) / photo.naturalHeight);
+      const overlap = 58;
+      const tile = layer(w - overlap, H);
+      tile.drawImage(photo, 0, 0, w, H);
+      const fade = tile.createLinearGradient(0, 0, overlap, 0);
+      fade.addColorStop(0, "transparent");
+      fade.addColorStop(1, "black");
+      tile.globalCompositeOperation = "destination-in";
+      tile.fillStyle = fade;
+      tile.fillRect(0, 0, w, H);
+      tile.globalCompositeOperation = "destination-over";
+      tile.drawImage(photo, overlap - w, 0, w, H);
+      panorama = tile.canvas;
+      invalidate();
+    };
+    photo.onerror = () => {
+      buildLandscape();
+      invalidate();
+    };
+    photo.src = nightView.image;
+  } else buildLandscape();
   const rand = seeded(13);
   const drops = Array.from({ length: 630 }, () => ({
     x: rand() * 1500,
@@ -447,31 +501,55 @@ export function scenery(
     const width = (c.canvas.width * H) / c.canvas.height;
     c.save();
     c.scale(c.canvas.height / H, c.canvas.height / H);
-    const offset = Math.max(0, 877 - width * (width < 700 ? 0.32 : 0.65));
-    for (let x = -offset; x < width; x += W) c.drawImage(background, x, 0);
-    function scroll(pic: HTMLCanvasElement, rate: number) {
-      for (let x = -((distance * rate) % W); x < width; x += W)
+    function scroll(pic: HTMLCanvasElement, rate: number, offset = 0) {
+      for (
+        let x = -((offset + distance * rate) % pic.width);
+        x < width;
+        x += pic.width
+      )
         c.drawImage(pic, x, 0);
     }
-    scroll(far, 2);
-    scroll(hills, 7);
-    scroll(buildings, 21);
+    if (panorama) {
+      scroll(
+        panorama,
+        nightView.speed,
+        Math.max(0, nightView.landmark - width * 0.45),
+      );
+      c.fillStyle = state.rain || state.snow ? "#14243747" : "#030f221f";
+      c.fillRect(0, 0, width, H);
+    } else {
+      c.fillStyle = p[0];
+      c.fillRect(0, 0, width, H);
+      for (const [pic, rate] of layers)
+        scroll(
+          pic,
+          rate,
+          rate ? 0 : Math.max(0, 877 - width * (width < 700 ? 0.32 : 0.65)),
+        );
+    }
     const arrival = Math.max(0, 1 - state.seconds / 8);
     if (arrival < 0.15) {
       c.save();
       c.globalAlpha = 1 - arrival / 0.15;
-      scroll(trees, 182);
-      const x = width - ((distance * 304 + 200) % (width + 350));
-      if (x > -80) {
-        c.fillStyle = p[6];
-        c.fillRect(x, 0, 13, H);
-        c.fillRect(x - 58, 53, 130, 7);
-        for (let i = 0; i < 3; i++) c.fillRect(x - 40 + i * 40, 38, 7, 18);
+      if (trees) scroll(trees, 182);
+      // Near posts sweep past much faster than the skyline. Feather their
+      // edges in the direction of travel to mimic a longer exposure.
+      function post(x: number, y: number, radius: number) {
+        const edge = c.createLinearGradient(x - radius, 0, x + radius, 0);
+        edge.addColorStop(0, "transparent");
+        edge.addColorStop(0.4, p[6] + "ec");
+        edge.addColorStop(0.6, p[6] + "ec");
+        edge.addColorStop(1, "transparent");
+        c.fillStyle = edge;
+        c.fillRect(x - radius, y, radius * 2, H - y);
       }
-      for (let i = 0; i < 2; i++) {
-        stroke(c, 0, 42 + i * 11, width, 48 + i * 11, 1.6, "#0913209c");
-        stroke(c, 0, 481 + i * 37, width, 481 + i * 37, 7, p[6]);
-      }
+      const travel = distance * 625;
+      const pole = width + 90 - (travel % (width + 1060));
+      if (pole > -50 && pole < width + 50) post(pole, 0, 23);
+      for (let x = -(travel % 320); x < width + 15; x += 320)
+        post(x, 482 - (33 * x) / width, 15);
+      for (let i = 0; i < 2; i++)
+        stroke(c, 0, 482 + i * 37, width, 449 + i * 34, 8, p[6] + "ca");
       const cycle = distance % 84;
       if (cycle > 65 && cycle < 72) {
         c.globalAlpha *= Math.min(1, (cycle - 65) * 2, (72 - cycle) * 2);
@@ -495,9 +573,7 @@ export function scenery(
         H,
       );
     }
-    if (state.lamp) {
-      haze(c, 38, 235, 262, "#ffc27328");
-    }
+    if (state.lamp) haze(c, width * 0.91, 165, 225, "#ffc27321");
     if (state.rain || state.snow) {
       for (const d of drops) {
         const x =
@@ -527,8 +603,14 @@ export function scenery(
   return {
     paint,
     dispose() {
-      for (const layer of [background, far, hills, buildings, trees, station])
-        layer.width = layer.height = 0;
+      photo.onload = photo.onerror = null;
+      for (const pic of [
+        station,
+        trees,
+        panorama,
+        ...layers.map(([pic]) => pic),
+      ])
+        if (pic) pic.width = pic.height = 0;
     },
   };
 }
