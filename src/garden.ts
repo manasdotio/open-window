@@ -2,8 +2,10 @@ import { gardenEdges, stoneArt } from "./gardenArt";
 import { frameLimiter } from "./frameRate";
 import { seeded } from "./pondArt";
 import { sandBed, type Point } from "./sand";
+import { rakeMotion } from "./rakeMotion";
 import {
   enableGardenAudio,
+  prepareRakeSound,
   sandSound,
   stopSandSound,
   stoneSound,
@@ -17,7 +19,7 @@ type Stroke =
       angles?: number[];
     }
   | { tool: "rings"; center: Point; bloom: boolean }
-  | { tool: "move"; index: number; center: Point; direction: Point }
+  | { tool: "add" | "move"; index: number; center: Point; direction: Point }
   | { tool: "clear" };
 
 function stepAngle(current: number, target: number, amount: number) {
@@ -35,6 +37,7 @@ export function buildGarden(
   onUndo: (value: boolean) => void,
   texture = 0,
 ) {
+  prepareRakeSound();
   const surface = document.createElement("canvas");
   const foreground = document.createElement("canvas");
   const c = foreground.getContext("2d")!;
@@ -54,6 +57,7 @@ export function buildGarden(
     hold = 0;
   let pointer: number | undefined;
   let lastMove = 0;
+  let trackRake: ReturnType<typeof rakeMotion> | undefined;
   let origin: Point, prev: Point, offset: Point;
   let moving = -1;
   const samples: (Point & { time: number })[] = [];
@@ -65,6 +69,43 @@ export function buildGarden(
   let isRaking = false;
   const relative = ({ x, y }: Point) => ({ x: x / w, y: y / h });
   const absolute = ({ x, y }: Point) => ({ x: x * w, y: y * h });
+  // Stone indices are stable across undo, texture changes and resizing.
+  const radiusFor = (index: number) =>
+    pitch *
+    ([4.77, 3.86, 2.4, 1.15, 1.94, 0.88][index] ??
+      1.7 + ((index * 7) % 13) / 8);
+  function makeStone(p: Point, index: number) {
+    const r = radiusFor(index);
+    return { ...p, r, ...stoneArt(r, index + 1, true) };
+  }
+  function openSpot(index: number, preferred: Point) {
+    const r = radiusFor(index);
+    const margin = r + pitch;
+    // Search outward from the requested spot, leaving space to pick it up.
+    const step = pitch * 1.5;
+    const limit = Math.hypot(w, h);
+    for (let i = 0; step * Math.sqrt(i) < limit; i++) {
+      const d = step * Math.sqrt(i);
+      const angle = i * 2.4;
+      const x = preferred.x + d * Math.cos(angle);
+      const y = preferred.y + d * Math.sin(angle);
+      if (
+        x < margin ||
+        x > w - margin ||
+        y < top + margin ||
+        y > bottom - margin
+      )
+        continue;
+      if (
+        !stones.some(
+          (other, j) =>
+            j < index &&
+            Math.hypot(x - other.x, y - other.y) < other.r + margin,
+        )
+      )
+        return { x, y };
+    }
+  }
   const place = (i: number, p: Point) => {
     const stone = stones[i],
       margin = stone.r + pitch * 0.3;
@@ -261,13 +302,20 @@ export function buildGarden(
   }
   function restore() {
     centers.forEach((p, i) => place(i, p));
+    let count = centers.length;
     let lastClear = strokes.length - 1;
     while (lastClear >= 0 && strokes[lastClear].tool !== "clear") lastClear--;
     if (lastClear < 0) bed.reset(centers);
     else bed.clear();
     strokes.forEach((s, i) => {
-      if (s.tool === "move") {
-        place(s.index, absolute(s.center));
+      if (s.tool === "add" || s.tool === "move") {
+        let center = absolute(s.center);
+        if (s.tool === "add") {
+          count++;
+          center = openSpot(s.index, center) ?? center;
+          stones[s.index] ??= makeStone(center, s.index);
+        }
+        place(s.index, center);
         if (i > lastClear) {
           bed.start();
           bed.impact(stones[s.index], s.direction, false);
@@ -299,6 +347,7 @@ export function buildGarden(
         }
       }
     });
+    stones.length = count;
     bed.refresh();
     draw();
     onUndo(strokes.length > 0);
@@ -342,10 +391,7 @@ export function buildGarden(
       at(b, -3.67, -2.38),
       at(b, -4.21, 0.59),
     ];
-    stones = centers.map((p, i) => {
-      const r = [4.77, 3.86, 2.4, 1.15, 1.94, 0.88][i] * pitch;
-      return { ...p, r, ...stoneArt(r, i + 1, true) };
-    });
+    stones = centers.map(makeStone);
     edges = gardenEdges(w, h, pitch);
     restore();
   }
@@ -355,15 +401,25 @@ export function buildGarden(
     frame = 0;
     const s = strokes[strokes.length - 1];
     if (s?.tool === "rings") bed.rings(absolute(s.center), s.bloom);
-    if (s?.tool === "move") {
+    if (s?.tool === "add" || s?.tool === "move") {
       bed.impact(stones[s.index], s.direction);
       draw();
     }
   }
+  function addStone() {
+    finish();
+    stopAnimation();
+    const index = stones.length;
+    const center = openSpot(index, { x: w / 2, y: h / 2 });
+    if (!center) return false;
+    enableGardenAudio();
+    stones.push(makeStone(center, index));
+    dropStone("add", index);
+    return true;
+  }
   function releaseStone(time: number) {
     const index = moving,
       stone = stones[index];
-    const from = { x: stone.x, y: stone.y };
     // Estimate velocity at the last movement. Let it decay separately while
     // held so sparse pointer events don't turn a quick flick into a drop.
     const last = samples[samples.length - 1];
@@ -375,12 +431,23 @@ export function buildGarden(
     const length = Math.hypot(dx, dy);
     const speed =
       (length * 1000) / (pitch * Math.max(24, last.time - first.time));
-    const radius = stone.r / pitch;
-    const weight = 1 / (0.86 + radius * 0.12);
     const carry = Math.max(0, 1 - Math.max(0, time - last.time - 52) / 85);
     const flick = carry * Math.min(1, Math.max(0, (speed - 17) / 85));
     const ux = dx / (length || 1),
       uy = dy / (length || 1);
+    dropStone("move", index, ux, uy, flick);
+  }
+  function dropStone(
+    tool: "move" | "add",
+    index: number,
+    ux = 0,
+    uy = 0,
+    flick = 0,
+  ) {
+    const stone = stones[index];
+    const from = { x: stone.x, y: stone.y };
+    const radius = stone.r / pitch;
+    const weight = 1 / (0.86 + radius * 0.12);
     const range = Math.min(
       pitch * weight * flick * (4 + 10 * flick),
       Math.min(w, h) * 0.28,
@@ -414,7 +481,7 @@ export function buildGarden(
     const distance = Math.hypot(stone.x - from.x, stone.y - from.y);
     const force = flick * Math.sqrt(distance / (range || 1));
     const direction = { x: ux * force, y: uy * force };
-    strokes.push({ tool: "move", index, center: relative(stone), direction });
+    strokes.push({ tool, index, center: relative(stone), direction });
     onUndo(true);
     moving = -1;
     bed.start();
@@ -422,7 +489,7 @@ export function buildGarden(
     // Integrate height under constant gravity, then dissipate the remaining
     // horizontal speed in a short skid through the loose sand.
     const gravity = 205 * pitch,
-      height = 0.54 * pitch;
+      height = (tool === "add" ? 2.4 : 0.54) * pitch;
     const rise = 19 * force * weight * pitch;
     const flight =
       (rise + Math.sqrt(rise * rise + 2 * gravity * height)) / gravity;
@@ -587,14 +654,15 @@ export function buildGarden(
       showRake = true;
       isRaking = true;
       foreground.style.cursor = "none";
-      sandSound(0, origin.x / w, Number(host.dataset.teeth) || 5);
+      trackRake = rakeMotion(origin.x, origin.y, e.timeStamp);
       draw();
     }
   }
   function move(e: PointerEvent) {
     const p = locate(e);
     if (pointer === undefined) {
-      if (frame && strokes[strokes.length - 1]?.tool === "move") return;
+      const lastTool = strokes[strokes.length - 1]?.tool;
+      if (frame && (lastTool === "move" || lastTool === "add")) return;
       const overStone = hit(p) >= 0;
       const inRakeMode = host.dataset.tool === "rake";
       if (!overStone && inRakeMode && e.pointerType !== "touch") {
@@ -614,10 +682,18 @@ export function buildGarden(
     const isRakeGesture =
       moving < 0 &&
       (stroke?.tool === "rake" || (!stroke && host.dataset.tool === "rake"));
+    if (isRakeGesture && trackRake) {
+      const motion = trackRake(p.x, p.y, e.timeStamp, pitch);
+      if (motion) {
+        const teeth =
+          stroke?.tool === "rake" ? stroke.teeth : Number(host.dataset.teeth) || 5;
+        sandSound(motion.speed, p.x / w, teeth, motion.directionY);
+      }
+    }
+    // Keep the usual spacing for quick sweeps, but let a slow hand
+    // move the rake tip without waiting for a full segment.
     const minDist = isRakeGesture
-      ? stroke
-        ? Math.max(4, pitch * 0.28)
-        : Math.max(5, pitch * 0.42)
+      ? pitch * (e.timeStamp - lastMove > 45 ? 0.08 : 0.25)
       : stroke || (moving >= 0 && samples.length > 1)
         ? 0.5
         : pitch * 0.24;
@@ -691,12 +767,11 @@ export function buildGarden(
         });
         stroke.path.push(relative(smoothed));
         stroke.angles?.push(rakeAngle);
-        sandSound(sDist / (pitch * seconds), smoothed.x / w, stroke.teeth);
         draw();
       } else if (stroke.tool === "stylus" || stroke.tool === "smooth") {
         bed.sweep(prev, p, { tool: stroke.tool });
         stroke.path.push(relative(p));
-        sandSound(dist / (pitch * seconds), p.x / w);
+        sandSound(dist / (pitch * seconds), p.x / w, 0, Math.sin(dir));
       }
     }
     prev = p;
@@ -717,6 +792,7 @@ export function buildGarden(
     } else if (moving < 0 && !stroke && e?.type === "pointerup") {
       if (host.dataset.tool === "rake") {
         const teeth = Number(host.dataset.teeth) || 5;
+        sandSound(0, origin.x / w, teeth);
         bed.start();
         bed.sweep(origin, origin, { tool: "rake", teeth, angleA: rakeAngle });
         stroke = {
@@ -734,6 +810,7 @@ export function buildGarden(
       stroke = undefined;
     }
     isRaking = false;
+    trackRake = undefined;
     rakeTrail = [];
     if (e?.pointerType === "touch") showRake = false;
     const id = pointer;
@@ -797,6 +874,7 @@ export function buildGarden(
   document.addEventListener("visibilitychange", visibility);
   return {
     resize,
+    addStone,
     undo,
     clear,
     dispose() {

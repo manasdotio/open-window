@@ -24,12 +24,12 @@ Tap or drag the water in Koi Pond to send ripples through the reflections.
 - **Midnight Train** — Open Journey to choose city lights from Tokyo to Kyoto, an alpine valley from Matsumoto to Nagano, or the coast from Kamakura to Enoshima. The scenery is imagined and the trip lasts as long as your focus session.
   - Choose a duration and depart, or join an active focus session. Duration changes apply to the shared focus timer. Pause and resume with `T`. Switching scenes keeps the trip running. Finish to collect a dated ticket under Journey → Tickets.
   - Tap the window to lower the blind, the lamp to dim the compartment, the cup for fresh coffee or the notebook to write. The train starts at night and remembers its own lighting setting.
-- **Garden** — Drag to rake the sand or tap to leave small tooth marks. Tap Rake to cycle widths `×3` / `×5` / `×7`. Choose Stylus to tap for rings or hold for a bloom. Use Smooth to level the sand. Flick a stone to throw it, or pause before releasing to place it gently. Choose a sand texture in the bottom left menu.
+- **Garden** — Drag to rake the sand or tap to leave small tooth marks. The scrape changes with stroke speed and direction. Tap Rake to cycle widths `×3` / `×5` / `×7`. Choose Stylus to tap for rings or hold for a bloom. Use Smooth to level the sand. Tap Add stone to drop a pebble on open sand. Drag it into place or flick it to throw. Undo reverses the last change, including adding or moving a stone. Choose a sand texture in the bottom left menu.
 ## Features
 
 - **Focus timer** — Set a session from 1 to 120 minutes in Settings → Focus → Timer settings. It defaults to 25 minutes with automatic breaks off. The browser tab shows the countdown. An optional chime plays independently of ambient sound.
 - **Focus** — Keep a task list and review completed sessions by day. Finished focus minutes grow a seasonal bonsai. Display it in Cabin, Garden, both or the Focus preview alone.
-- **Sound mixer** — Use the waveform button to blend rain, water, birds, wind and distant thunder. Cabin also has vinyl crackle. Tap a sound name to toggle it, or use the speaker to mute the whole mix. Schedule an automatic stop with the sleep timer.
+- **Sound mixer** — Use the waveform button to blend rain, water, birds, wind and distant thunder. Cabin also has vinyl crackle. In Garden, the Sand slider controls raking, drawing, smoothing and stone landings. It starts at 50% and remembers your setting. Tap a sound name to toggle it, or use the speaker to mute the whole mix. Schedule an automatic stop with the sleep timer.
 - **Lighting** — Use the bottom left selector to follow the local clock or choose morning, afternoon, golden hour or night. This menu also has seasons, water clarity and scene-specific options. Settings includes animation speed.
 - **Live weather** — Search for a city in Settings to match outdoor conditions and automatic lighting. Sound remains manual. Automatic seasons use the northern hemisphere unless the selected city is in the southern hemisphere.
 - **Spaces** — Open Settings → Spaces for three presets or save your current scene, lighting and mix in this browser.
@@ -96,6 +96,8 @@ The [carriage preview](docs/midnight-train-preview.jpg) shows the Tokyo route fr
 - HTML5 Canvas 2D (Koi Pond, Midnight Train and Garden)
 - Web Audio API (procedural sound & ambient playback)
 - [Lucide](https://lucide.dev/) icons
+
+The garden rake uses edited excerpts of [DigPro120's recording of sand and gravel](https://freesound.org/people/DigPro120/sounds/811939/) (CC0). The excerpts are filtered, leveled and crossfaded into a local loop in `public/rake.wav`.
 
 ## Project structure
 

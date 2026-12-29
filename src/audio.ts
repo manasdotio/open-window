@@ -23,6 +23,13 @@ export function setLevel(kind: Sound, amount: number) {
 }
 let context: AudioContext;
 let output: GainNode;
+let gardenOutput: GainNode | undefined;
+export const defaultSandVolume = 50;
+let sandVolume = defaultSandVolume;
+export function setSandVolume(value: number) {
+  sandVolume = value;
+  gardenOutput?.gain.setTargetAtTime(value / 100, context.currentTime, 0.03);
+}
 let muted = false;
 let windowOpen = false;
 let rainfall = 1;
@@ -84,12 +91,33 @@ function ensureContext() {
 
 // Unlock Web Audio on the gesture itself, before a drag or delayed landing.
 export function enableGardenAudio() {
-  if (muted || !window.AudioContext) return;
+  if (muted || !sandVolume || !window.AudioContext) return;
   ensureContext();
+  if (!gardenOutput) {
+    gardenOutput = context.createGain();
+    gardenOutput.gain.value = sandVolume / 100;
+    gardenOutput.connect(output);
+  }
   if (context.state === "suspended") void context.resume().catch(() => {});
+  return gardenOutput;
 }
-// A continuous low swish with a much quieter layer of fine sand. Slow changes
-// in pressure keep the sound alive without individual clicks or hard attacks.
+
+// Decode the bundled field recording when the garden opens. The first
+// pointer gesture still unlocks playback, even on a slow connection.
+let rakeBuffer: AudioBuffer | undefined;
+export function prepareRakeSound() {
+  if (rakeBuffer || !window.AudioContext) return;
+  ensureContext();
+  loadSound("/rake.wav")
+    .then((buffer) => {
+      rakeBuffer = buffer;
+    })
+    // Leave the rake quiet if unavailable. The next garden visit retries.
+    .catch(() => {});
+}
+
+// Slow pressure changes shape the swish. Short, uneven bursts of friction
+// give the finer grains a dry texture without a constant bright hiss.
 let sandBuffer: AudioBuffer | undefined;
 function sandTexture() {
   if (sandBuffer) return sandBuffer;
@@ -98,12 +126,14 @@ function sandTexture() {
   const smoothing = (hz: number) => 1 - Math.exp((-2 * Math.PI * hz) / rate);
   const deep = smoothing(390),
     soft = smoothing(780),
-    fine = smoothing(2550);
+    fine = smoothing(3800);
   for (let ch = 0; ch < 2; ch++) {
     const data = buffer.getChannelData(ch);
     let body = 0,
       silk = 0,
       grains = 0,
+      friction = 0,
+      grit = 0,
       pressure = 1,
       target = 1;
     for (let i = 0; i < data.length; i++) {
@@ -113,7 +143,11 @@ function sandTexture() {
       body += deep * (n - body);
       silk += soft * (body - silk);
       grains += fine * (n - grains);
-      data[i] = (silk * 1.75 + (grains - body) * 0.31) * pressure;
+      if (Math.random() < 85 / rate) friction = 0.5 + Math.random() * 0.5;
+      friction *= 1 - 150 / rate;
+      grit += (friction - grit) * (900 / rate);
+      const scrape = (grains - body) * (0.18 + grit * 0.32);
+      data[i] = (silk + scrape) * pressure;
     }
     const fade = Math.floor(rate * 0.09);
     for (let i = 0; i < fade; i++) {
@@ -125,26 +159,42 @@ function sandTexture() {
   return (sandBuffer = buffer);
 }
 
-function startSand(rake: boolean) {
+function startSand(rake: boolean, destination: GainNode, buffer: AudioBuffer) {
   const source = context.createBufferSource();
-  source.buffer = sandTexture();
+  source.buffer = buffer;
   source.loop = true;
-  source.loopStart = 0.09;
-  source.playbackRate.value = rake ? 0.92 : 1.38;
+  // The recording already loops cleanly. Only the brush needs its overlap.
+  source.loopStart = rake ? 0 : 0.09;
+  const rate = (rake ? 1 : 1.3) * (0.96 + Math.random() * 0.08);
+  source.playbackRate.value = rate;
   const hp = context.createBiquadFilter();
   hp.type = "highpass";
-  hp.frequency.value = rake ? 86 : 180;
-  hp.Q.value = 0.68;
+  // Clear the low rumble so the moving grains carry the stroke at low volume.
+  const lowCut = rake ? 365 : 925;
+  hp.frequency.value = lowCut;
+  hp.Q.value = rake ? 0 : 2;
+  // Take the edge off sustained scrapes without losing fine grain detail.
+  const presence = context.createBiquadFilter();
+  presence.type = "peaking";
+  presence.frequency.value = 3100;
+  presence.Q.value = 1.25;
+  presence.gain.value = rake ? -1.5 : -3.5;
   const filter = context.createBiquadFilter();
   filter.type = "lowpass";
-  filter.frequency.value = 1150;
-  filter.Q.value = 0.62;
+  filter.frequency.value = 2800;
+  filter.Q.value = -1;
   const pan = context.createStereoPanner();
   const gain = context.createGain();
   gain.gain.value = 0;
-  source.connect(hp).connect(filter).connect(pan).connect(gain).connect(output);
+  source
+    .connect(hp)
+    .connect(presence)
+    .connect(filter)
+    .connect(pan)
+    .connect(gain)
+    .connect(destination);
   source.start(0, Math.random() * source.buffer.duration);
-  return { source, filter, pan, gain, rake };
+  return { source, rate, hp, lowCut, filter, pan, gain, rake };
 }
 let sandRig: ReturnType<typeof startSand> | undefined;
 let sandIdleTimer = 0;
@@ -154,56 +204,86 @@ export function stopSandSound() {
   if (!sandRig) return;
   const t = context.currentTime;
   sandRig.gain.gain.cancelScheduledValues(t);
-  sandRig.gain.gain.setTargetAtTime(0, t, 0.055);
-  sandRig.source.stop(t + 0.34);
+  sandRig.gain.gain.setTargetAtTime(0, t, 0.032);
+  sandRig.source.stop(t + 0.25);
   sandRig = undefined;
 }
 
-// Speed changes pressure and brightness gently, without pitching the rake up.
-export function sandSound(speed: number, panX: number, teeth = 0) {
-  if (muted || !window.AudioContext) return;
-  enableGardenAudio();
+// Screen-space direction runs from -1 (pushing up) to +1 (pulling down).
+export function sandSound(
+  speed: number,
+  panX: number,
+  teeth = 0,
+  directionY = 0,
+) {
+  const destination = enableGardenAudio();
+  if (!destination) return;
   const rake = teeth > 0;
   if (sandRig && sandRig.rake !== rake) stopSandSound();
-  const rig = (sandRig ??= startSand(rake));
+  if (!sandRig) {
+    const buffer = rake ? rakeBuffer : sandTexture();
+    if (!buffer) return;
+    sandRig = startSand(rake, destination, buffer);
+  }
+  const rig = sandRig;
   const t = context.currentTime;
-  const pace = Math.sqrt(Math.min(1, speed / 68));
+  // Most of the pressure change happens between a careful line and a
+  // normal sweep. Leave little extra gain for very fast flicks.
+  const pace = rake ? speed / (speed + 8) : Math.sqrt(Math.min(1, speed / 68));
   const level = rake
-    ? (0.14 + pace * 0.32) * (0.9 + teeth * 0.02)
-    : 0.08 + pace * 0.19;
-  rig.pan.pan.setTargetAtTime((panX - 0.5) * 0.68, t, 0.075);
-  rig.filter.frequency.setTargetAtTime(
-    rake ? 1250 + pace * 1450 : 2500 + pace * 1600,
+    ? (0.074 + pace * 0.3) * (0.9 + teeth * 0.02)
+    : 0.1 + pace * 0.21;
+  rig.pan.pan.setTargetAtTime((panX - 0.5) * 0.5, t, 0.075);
+  // Pulls drag coarser grains. Glide between textures through a turn
+  // without restarting the loop or increasing the volume.
+  const cadence = rake ? 0.84 + 0.55 * pace : 1;
+  rig.source.playbackRate.setTargetAtTime(
+    rig.rate * cadence * (1 - (rake ? 0.085 : 0.12) * directionY),
     t,
-    0.09,
+    0.05,
+  );
+  rig.hp.frequency.setTargetAtTime(
+    (rig.lowCut + (rake ? pace * 250 : 0)) * (1 - 0.25 * directionY),
+    t,
+    0.05,
+  );
+  const highCut = rake ? 2200 + pace * 5000 : 3050 + pace * 1200;
+  rig.filter.frequency.setTargetAtTime(
+    highCut * (1 - 0.27 * Math.max(0, directionY)),
+    t,
+    0.06,
   );
   // Bridge sparse pointer samples without restarting the texture mid-stroke.
   rig.gain.gain.cancelScheduledValues(t);
-  rig.gain.gain.setTargetAtTime(level, t, 0.038);
-  rig.gain.gain.setTargetAtTime(0, t + 0.16, 0.085);
+  rig.gain.gain.setTargetAtTime(level, t, rake ? 0.02 : 0.03);
+  rig.gain.gain.setTargetAtTime(
+    0,
+    t + (rake ? 0.06 : 0.105),
+    rake ? 0.028 : 0.047,
+  );
   clearTimeout(sandIdleTimer);
   sandIdleTimer = window.setTimeout(stopSandSound, 530);
 }
 
-function playContact(buffer: AudioBuffer, panX: number) {
+function playContact(buffer: AudioBuffer, panX: number, destination: GainNode) {
   const source = context.createBufferSource();
   const pan = context.createStereoPanner();
   pan.pan.value = (panX - 0.5) * 1.15;
   source.buffer = buffer;
-  source.connect(pan).connect(output);
+  source.connect(pan).connect(destination);
   source.start();
 }
 
 // A dull strike and a short spray of grains. Heavier stones settle lower.
 export function stoneSound(force: number, radius: number, panX: number) {
-  if (muted || !window.AudioContext) return;
-  enableGardenAudio();
+  const destination = enableGardenAudio();
+  if (!destination) return;
   const rate = context.sampleRate;
   const buffer = context.createBuffer(1, Math.ceil(rate * 0.46), rate);
   const data = buffer.getChannelData(0);
   const mass = Math.min(1, radius / 5);
   const hz = 163 - mass * 89 + Math.random() * 8;
-  const volume = (0.35 + 0.54 * force) * (0.68 + 0.32 * mass);
+  const volume = (0.26 + 0.4 * force) * (0.68 + 0.32 * mass);
   let low = 0,
     grit = 0,
     scatter = 0;
@@ -220,19 +300,20 @@ export function stoneSound(force: number, radius: number, panX: number) {
     scatter *= 1 - 225 / rate;
     const sand =
       (grit - low) *
-      (0.38 + scatter * 0.65) *
+      (0.3 + scatter * 0.52) *
       (1 - Math.exp(-t * 150)) *
       Math.exp(-t * (21 - 10 * force));
     data[i] = volume * Math.min(1, t * 950) * (thump + sand);
   }
-  playContact(buffer, panX);
+  playContact(buffer, panX, destination);
 }
 
 const soundBuffers = new Map<string, Promise<AudioBuffer>>();
 export function releaseAudioCache() {
   // Playing sources hold their own buffer references.
   soundBuffers.clear();
-  if (!sandRig) sandBuffer = undefined;
+  sandBuffer = undefined;
+  rakeBuffer = undefined;
 }
 function loadSound(path: string) {
   const cached = soundBuffers.get(path);

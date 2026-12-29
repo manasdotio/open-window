@@ -1221,6 +1221,9 @@ button.clock-face:active {
     width: 23px;
     height: 23px;
   }
+  .garden .controls > button:not(.timer, .reset) {
+    flex-basis: auto;
+  }
   .controls .rain span {
     white-space: normal;
     line-height: 1.05;

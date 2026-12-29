@@ -12,7 +12,16 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { ambience, mute, setLevel, sounds, type Sound } from "./audio";
+import {
+  ambience,
+  defaultSandVolume,
+  mute,
+  setLevel,
+  setSandVolume,
+  sounds,
+  type Sound,
+} from "./audio";
+import { Rake } from "./Illustration";
 import {
   readNumber,
   storage,
@@ -21,6 +30,7 @@ import {
 } from "./preferences";
 
 const labels = {
+  sand: "Sand",
   rails: "Rails",
   hearth: "Fire",
   surf: "Surf",
@@ -32,6 +42,7 @@ const labels = {
   vinyl: "Vinyl",
 };
 const icons = {
+  sand: Rake,
   rails: TrainFront,
   hearth: Flame,
   surf: Waves,
@@ -43,6 +54,7 @@ const icons = {
   vinyl: Disc3,
 };
 const defaults = {
+  sand: defaultSandVolume,
   rails: 52,
   hearth: 60,
   surf: 60,
@@ -57,6 +69,13 @@ export type Mix = Partial<Record<Sound, number>>;
 
 export function useMixer(scene: SceneName, notify: (message: string) => void) {
   const [mix, setMix] = useState<Mix>({});
+  // Sand is gesture feedback, so it doesn't start a loop or follow the sleep timer.
+  const [sand, setSand] = useState(() =>
+    storage("sandMuted") === "true"
+      ? 0
+      : readNumber("volume.sand", defaults.sand, 1, 100),
+  );
+  useEffect(() => setSandVolume(sand), [sand]);
   // An empty cabin mix needs a gesture to start the weather sound, even
   // if the previous session ended with the speaker on.
   const [muted, setMuted] = useState(
@@ -87,7 +106,16 @@ export function useMixer(scene: SceneName, notify: (message: string) => void) {
     requests.current.set(key, (requests.current.get(key) ?? 0) + 1);
     void ambience(key, false);
   }
-  function level(key: Sound, value: number) {
+  function level(key: Sound | "sand", value: number) {
+    if (key === "sand") {
+      setSand(value);
+      saveStorage("sandMuted", String(!value));
+      if (value) {
+        saveStorage("volume.sand", String(value));
+        if (muted) master(false);
+      }
+      return;
+    }
     if (value) {
       setLevel(key, value / 100);
       if (!mix[key]) start(key, scene);
@@ -96,10 +124,11 @@ export function useMixer(scene: SceneName, notify: (message: string) => void) {
     } else stop(key);
     setMix((current) => ({ ...current, [key]: value }));
   }
-  function toggle(key: Sound) {
+  function toggle(key: Sound | "sand") {
+    const current = key === "sand" ? sand : mix[key];
     level(
       key,
-      mix[key] ? 0 : readNumber("volume." + key, defaults[key], 1, 100),
+      current ? 0 : readNumber("volume." + key, defaults[key], 1, 100),
     );
   }
   function switchMix(
@@ -165,7 +194,17 @@ export function useMixer(scene: SceneName, notify: (message: string) => void) {
       document.removeEventListener("visibilitychange", onSleep);
     };
   }, [sleep, notify]);
-  return { mix, muted, level, toggle, toggleMute, switchMix, sleep, sleepFor };
+  return {
+    mix,
+    sand,
+    muted,
+    level,
+    toggle,
+    toggleMute,
+    switchMix,
+    sleep,
+    sleepFor,
+  };
 }
 
 export function Mixer({
@@ -197,7 +236,8 @@ export function Mixer({
           <X />
         </button>
       </div>
-      {sounds.map((key) => {
+      {(["sand", ...sounds] as const).map((key) => {
+        if (key === "sand" && scene !== "garden") return null;
         if (key === "rails" && scene !== "train") return null;
         if (key === "vinyl" && scene !== "cabin") return null;
         if (
@@ -206,7 +246,7 @@ export function Mixer({
         )
           return null;
         const Icon = icons[key],
-          value = audio.mix[key] ?? 0;
+          value = key === "sand" ? audio.sand : (audio.mix[key] ?? 0);
         const label =
           key === "stream" && scene === "river" ? "River" : labels[key];
         return (

@@ -191,6 +191,25 @@ export function Rake() {
   );
 }
 
+export function AddStone() {
+  return (
+    <Drawing>
+      <path
+        d="M3 27c0-8 8-17 16-16s14 10 14 16-7 8-15 8S3 33 3 27Z"
+        fill="#91968b"
+      />
+      <path
+        d="M4 26q10 6 19 1l8-5q6 13-13 12Q3 34 4 26Z"
+        fill="#626b66"
+        stroke="none"
+      />
+      <path d="M9 22q3-6 9-6" stroke="#e1dfc9" strokeWidth="3" />
+      <circle cx="29" cy="12" r="9" fill="#c3e7c5" />
+      <path d="M25 12h8m-4-4v8" strokeWidth="2.5" />
+    </Drawing>
+  );
+}
+
 export function Stylus() {
   return (
     <Drawing>

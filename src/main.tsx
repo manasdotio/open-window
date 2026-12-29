@@ -17,6 +17,7 @@ import {
   RecordDisc,
   Lantern,
   Rake,
+  AddStone,
   Stylus,
   Smooth,
   Breeze,
@@ -123,6 +124,7 @@ const gardenObjects = [
   { key: "rake", label: "Rake sand", icon: Rake },
   { key: "stylus", label: "Stylus mode", icon: Stylus },
   { key: "smooth", label: "Smooth sand", icon: Smooth },
+  { key: "stone", label: "Add stone", icon: AddStone },
   { key: "clear", label: "Clear sand", icon: Breeze },
   { key: "timer", label: "Focus timer", icon: Timer },
 ] as const;
@@ -137,6 +139,7 @@ const names = {
   rake: "Rake",
   stylus: "Stylus",
   smooth: "Smooth",
+  stone: "Add stone",
   clear: "Clear",
   feed: "Feed",
   rain: "Rain",
@@ -410,6 +413,11 @@ function App() {
       if (key === "rake" && gardenTool === "rake")
         setTeeth((n) => (n === 7 ? 3 : n + 2));
       setGardenTool(key);
+      return;
+    }
+    if (key === "stone") {
+      if (gardenApi.current?.addStone() === false)
+        setNotice("No open sand left. Move a stone or undo to make room.");
       return;
     }
     if (key === "clear") {
@@ -1148,7 +1156,9 @@ function App() {
                     : label
                 }
                 aria-pressed={
-                  key === "clear" || key === "feed" ? undefined : state[key]
+                  key === "clear" || key === "feed" || key === "stone"
+                    ? undefined
+                    : state[key]
                 }
               >
                 {key !== "timer" && <Icon />}
