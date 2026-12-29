@@ -18,13 +18,13 @@ const W = 2400,
   shore = 366;
 const palettes = {
   night: [
-    "#0c1637",
-    "#283b6c",
-    "#a87c98",
-    "#383c64",
-    "#1d2949",
-    "#101b31",
-    "#080f1c",
+    "#060f23",
+    "#1b3b60",
+    "#bd8783",
+    "#354766",
+    "#15263e",
+    "#0d192b",
+    "#050b15",
   ],
   dusk: [
     "#3e4170",
@@ -105,20 +105,20 @@ function sky(p: Paint, rain: boolean) {
     c,
     x,
     y,
-    night ? 30 : 41,
-    night ? 30 : 41,
+    night ? 16 : 30,
+    night ? 16 : 30,
     night ? "#f6fcff" : "#ffface",
   );
   if (night)
     for (let i = 0; i < 26; i++) {
       const a = rand() * tau,
-        r = rand() * 23;
+        r = rand() * 12;
       oval(
         c,
         x + Math.cos(a) * r,
         y + Math.sin(a) * r,
-        rand() * 6,
-        rand() * 6,
+        rand() * 3,
+        rand() * 3,
         "#8cb5cf26",
       );
     }
@@ -170,9 +170,13 @@ function ridge(p: Paint, route: number, near: boolean, season: number) {
   }));
   const altitude = (x: number) =>
     start +
-    (mountain ? -70 : route === 2 ? 36 : 0) +
+    (mountain ? -70 : route === 2 ? 36 : 49) +
     peaks.reduce(
-      (v, a) => v + Math.sin((x / W) * tau * a.freq + a.phase) * a.height,
+      (v, a) =>
+        v +
+        Math.sin((x / W) * tau * a.freq + a.phase) *
+          a.height *
+          (mountain ? 1 : 0.52),
       0,
     );
   c.save();
@@ -187,7 +191,7 @@ function ridge(p: Paint, route: number, near: boolean, season: number) {
     const x = rand() * W,
       y = altitude(x);
     const slope = altitude(x + 18) > y ? 1 : -1;
-    const depth = rand() * 70;
+    const depth = rand() * (mountain ? 44 : 17);
     stroke(
       c,
       x,
@@ -212,6 +216,7 @@ function ridge(p: Paint, route: number, near: boolean, season: number) {
 function town(p: Paint, route: number) {
   const c = layer(W, H),
     rand = seeded(51 + route);
+  const glass = seeded(84);
   const bright = p === palettes.night || p === palettes.dusk;
   const lights = ["#ffd284", "#ffaf65", "#ffe5ba", "#b2e2ff", "#fff4dc"];
   for (let row = 0; row < 3; row++) {
@@ -231,7 +236,8 @@ function town(p: Paint, route: number) {
         c.fillRect(x, top, width * 0.25, height);
         if (high && height > 77) {
           stroke(c, x + 10, top, x + 10, top - 17, 1, p[4 + row]);
-          oval(c, x + 10, top - 17, 1.4, 1.4, "#ff716a");
+          if (bright) haze(c, x + 10, top - 17, 8, "#ff3c236e");
+          oval(c, x + 10, top - 17, 1.1, 1.1, "#ff716a");
         } else if (!high) {
           c.fillStyle = p[6];
           c.beginPath();
@@ -241,12 +247,18 @@ function town(p: Paint, route: number) {
           c.fill();
         }
         const glow = lights[Math.floor(rand() * lights.length)];
-        for (let y = top + 5; y < shore - 4; y += 8) {
-          for (let j = x + 4; j < x + width - 4; j += 7) {
+        for (let y = top + 5; y < shore - 4; y += high ? 5 : 8) {
+          const office = high && glass() < 0.21;
+          if (office && bright) {
+            c.fillStyle = glow + "28";
+            c.fillRect(x + 2, y - 1, width - 4, 3);
+          }
+          for (let j = x + 3; j < x + width - 3; j += high ? 4 : 7) {
             c.globalAlpha = rand() * (bright ? 0.95 : 0.42);
-            if (rand() < 0.48) continue;
+            if (rand() < (office ? 0.17 : 0.54)) continue;
             c.fillStyle = glow;
-            c.fillRect(j, y, rand() * 4 + 1, 3);
+            c.fillRect(j, y, rand() * (high ? 2 : 4) + 1, high ? 1.8 : 3);
+            if (bright && glass() < 0.14) haze(c, j + 1, y, 6, glow + "72");
           }
         }
         c.globalAlpha = 1;
@@ -310,29 +322,39 @@ function town(p: Paint, route: number) {
   if (route === 0) {
     // Illuminated lattice tower.
     c.translate(366, shore - 13);
-    const hue = bright ? "#ff9354" : "#aa4934";
+    c.scale(0.84, 0.87);
+    const hue = bright ? "#ff7a31" : "#aa4934";
     for (const side of [-1, 1]) {
       c.beginPath();
       c.moveTo(side * 43, 0);
       c.quadraticCurveTo(side * 8, -85, side * 4, -204);
       c.strokeStyle = hue;
-      c.lineWidth = 4;
+      c.lineWidth = 3;
       c.stroke();
-      for (let i = 0; i < 18; i++) {
-        const y = i * 11,
-          r = 4 + 39 * (1 - i / 18) ** 2;
-        stroke(c, r * side, -y, -r * side, -y - 11, 1.25, hue);
+      for (let i = 0; i < 24; i++) {
+        const y = i * 8.5,
+          r = 4 + 39 * (1 - i / 24) ** 2;
+        stroke(c, r * side, -y, 0, -y - 8.5, 1.2, hue);
+        stroke(c, r * side, -y - 8.5, 0, -y, 0.82, hue);
+        stroke(c, r * side, -y, 0, -y, 1, hue);
+        if (bright && !(i % 3)) haze(c, r * side, -y, 15, "#ff602e8c");
       }
     }
     for (const y of [-125, -194]) {
       c.fillStyle = p[5];
-      c.fillRect(-19, y, 38, 11);
-      stroke(c, -19, y, 19, y, 3, hue);
-      stroke(c, -15, y + 6, 15, y + 6, 2, "#ffd8a3");
+      const span = y === -125 ? 20 : 10;
+      c.fillRect(-span, y, span * 2, 11);
+      stroke(c, -span, y, span, y, 3, hue);
+      stroke(c, -span, y + 8, span, y + 8, 2, "#ffd8a3");
     }
     stroke(c, 0, -192, 0, -263, 3, hue);
     if (bright) {
       haze(c, 0, -155, 82, "#ff732b55");
+      haze(c, 0, -48, 90, "#ff5b153c");
+      for (let i = 0; i < 124; i++) {
+        const x = (glass() - 0.5) * (12 + i * 0.26);
+        stroke(c, x, 16 + i, x + glass() * 12, 16 + i, 0.9, "#ff9d4d70");
+      }
       haze(c, 0, -263, 18, "#ff1f1388");
       oval(c, 0, -263, 2, 2, "#ff7f68");
     }
@@ -425,7 +447,7 @@ export function scenery(
     const width = (c.canvas.width * H) / c.canvas.height;
     c.save();
     c.scale(c.canvas.height / H, c.canvas.height / H);
-    const offset = Math.max(0, 877 - width * 0.65);
+    const offset = Math.max(0, 877 - width * (width < 700 ? 0.32 : 0.65));
     for (let x = -offset; x < width; x += W) c.drawImage(background, x, 0);
     function scroll(pic: HTMLCanvasElement, rate: number) {
       for (let x = -((distance * rate) % W); x < width; x += W)
@@ -438,7 +460,7 @@ export function scenery(
     if (arrival < 0.15) {
       c.save();
       c.globalAlpha = 1 - arrival / 0.15;
-      scroll(trees, 131);
+      scroll(trees, 182);
       const x = width - ((distance * 304 + 200) % (width + 350));
       if (x > -80) {
         c.fillStyle = p[6];
@@ -474,8 +496,7 @@ export function scenery(
       );
     }
     if (state.lamp) {
-      haze(c, 38, 195, 262, "#ffc27339");
-      for (const x of [120, width - 210]) oval(c, x, 88, 74, 7, "#ffeac61c");
+      haze(c, 38, 235, 262, "#ffc27328");
     }
     if (state.rain || state.snow) {
       for (const d of drops) {

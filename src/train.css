@@ -12,11 +12,22 @@
   background: #251b23;
 }
 .compartment:after {
+  z-index: 3;
   background: radial-gradient(
-    ellipse 78% 84% at 49% 46%,
-    transparent 53%,
-    #110d1a59 98%
+    ellipse 70% 74% at 44% 46%,
+    transparent 48%,
+    #0c091776 97%
   );
+}
+.carriage:after {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--foot));
+  pointer-events: none;
+  z-index: 3;
+  background: url("/train/patina.webp");
+  mix-blend-mode: soft-light;
+  opacity: 0.105;
 }
 .carriage {
   position: absolute;
@@ -33,27 +44,30 @@
 .train-wall {
   background:
     linear-gradient(#0e1b2b99, transparent 18%, transparent 87%, #221d28),
-    radial-gradient(ellipse 32% 48% at 6% 65%, #efa563aa, transparent),
+    radial-gradient(ellipse 17% 46% at 6% 65%, #efab5ac9, transparent),
+    radial-gradient(ellipse at 52% 51%, #42677580, transparent 68%),
     repeating-linear-gradient(
       90deg,
       transparent 0 calc(25% - 3px),
       #0a293255 calc(25% - 3px) calc(25% - 1px),
       #9ca79740 calc(25% - 1px) 25%
     ),
-    linear-gradient(110deg, #293c41, #435955 43%, #314850 73%, #162d37);
+    linear-gradient(110deg, #0a191c, #1e2d2b 43%, #122526 73%, #0a1720);
 }
 .train-wall:before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
   height: calc(var(--ceiling) * 0.41);
-  background: linear-gradient(
-    #261f22,
-    #624238 30%,
-    #875940 86%,
-    #af7c51 89%,
-    #331f22 93%
-  );
+  background:
+    linear-gradient(
+      #140d10,
+      #250f074d 40%,
+      #0f05089e 84%,
+      #ca9a5c 88%,
+      #311b10 94%
+    ),
+    url("/train/wood.webp") center/cover;
   box-shadow:
     0 4px #2114199c,
     0 12px 20px #1c131961;
@@ -74,7 +88,8 @@
   box-shadow:
     0 -2px 1px #edd39c75,
     0 0 0 3px #2c2b2a,
-    0 5px 3px #10212c88,
+    0 6px 9px #0f1115ba,
+    0 1px 0 5px #ad936c7a,
     inset 0 0 0 4px #201e26a6;
 }
 .curtain {
@@ -106,14 +121,7 @@
       transparent 68%,
       #1c14235e
     ),
-    repeating-linear-gradient(
-      101deg,
-      #4f2f39 0%,
-      #a74f3e 8%,
-      #be6243 10%,
-      #8e4239 15%,
-      #582d38 22%
-    );
+    url("/train/fabric.webp") center/100% 100%;
   border-right: 3px solid #dfa270;
 }
 .curtain:before {
@@ -155,7 +163,14 @@
   position: absolute;
   inset: -4px -45% auto;
   height: 12%;
-  background: #926643;
+  background:
+    radial-gradient(
+      circle at 50% 50%,
+      #e2af68 1px,
+      #391e12 2px,
+      transparent 3px
+    ),
+    linear-gradient(100deg, #75472a, #c5935c 26%, #815137 64%, #322018);
   border: 2px solid #402d2a;
   border-radius: 5px;
 }
@@ -182,7 +197,9 @@
   background: #152132;
   box-shadow:
     0 -3px 2px #201c20,
-    0 0 0 6px #282529,
+    0 0 0 3px #0a0b0e,
+    0 0 0 5px #48403e,
+    0 0 0 6px #191818,
     0 2px 1px 7px #fcd49666;
 }
 .carriage .train-window:enabled:hover {
@@ -195,7 +212,14 @@
   height: 20%;
   z-index: 2;
   translate: -50% -50%;
-  background: linear-gradient(90deg, #573437, #bd7943, #6c412f);
+  background: linear-gradient(
+    90deg,
+    #472620,
+    #efb360 24%,
+    #ffd79b 32%,
+    #ad713a 56%,
+    #45221b
+  );
   border: 3px solid #35202a;
   box-shadow:
     4px 8px 12px #1b121acc,
@@ -206,14 +230,16 @@
   position: absolute;
   inset: 10% -8%;
   border: 3px solid #8c5538;
-  background: linear-gradient(
-    90deg,
-    #f6a643,
-    #ffe793 17%,
-    #fffbd7 45%,
-    #ffefa1 74%,
-    #e69d46
-  );
+  background:
+    repeating-linear-gradient(90deg, #a058121c 0 1px, transparent 2px 4px),
+    linear-gradient(
+      90deg,
+      #f6a643,
+      #ffe793 17%,
+      #fffbd7 45%,
+      #ffefa1 74%,
+      #e69d46
+    );
   border-radius: 17% / 12%;
   box-shadow:
     0 0 20px #ffb74ba3,
@@ -225,7 +251,14 @@
   position: absolute;
   inset: 6% -4% auto;
   height: 5%;
-  background: #9a5b32;
+  background: linear-gradient(
+    90deg,
+    #5a321a,
+    #ffd58a 28%,
+    #fae6b1 40%,
+    #cc8945 53%,
+    #633416
+  );
   border-top: 1px solid #ffdb80;
 }
 .reading-light span:after {
@@ -238,22 +271,16 @@
   bottom: calc(0px - var(--foot));
   height: calc(var(--desk) + var(--foot));
   background:
-    linear-gradient(
-      #542e2b 0%,
-      transparent 6%,
-      transparent 50%,
-      #211823d6 100%
+    linear-gradient(#1f0f0db8, transparent 9%, transparent 51%, #1a1016de),
+    radial-gradient(ellipse 12% 100% at 7% 0%, #ffdc91ba, transparent 62%),
+    radial-gradient(
+      ellipse 59% 125% at 18% 11%,
+      #ffaa3955,
+      #250e045e 59%,
+      #140812a3
     ),
-    radial-gradient(ellipse at 22% 15%, #f0aa61aa, transparent 52%),
-    repeating-linear-gradient(
-      177deg,
-      #f0c27412 0px,
-      transparent 1px 5px,
-      #391c1e16 6px,
-      transparent 8px 14px
-    ),
-    linear-gradient(105deg, #6f392d, #a95d3d 47%, #744034 84%, #492831);
-  border-top: 4px solid #c68451;
+    url("/train/wood.webp") center/100% 100%;
+  border-top: 3px solid #ad713f;
   box-shadow:
     0 -5px #4d2c2c,
     0 -11px 20px #100e1847;
@@ -269,6 +296,15 @@
     transparent 4px 66px
   );
   transform: perspective(270px) rotateX(35deg) scale(1.7);
+}
+.train-desk:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 9% 8% at 26% 49%, #19090893, transparent),
+    radial-gradient(ellipse 16% 14% at 52% 56%, #100607a8, transparent),
+    radial-gradient(ellipse 10% 11% at 79% 43%, #0f0713c4, transparent);
 }
 .carriage :is(.train-coffee, .train-book, .train-books) {
   bottom: 1%;
@@ -302,7 +338,15 @@
   bottom: calc(var(--desk) * 0.16);
 }
 .carriage :is(.train-book, .train-coffee, .train-books) img {
-  filter: drop-shadow(2px 3px 2px #14080599) drop-shadow(10px 5px 7px #1e0c0abb);
+  filter: brightness(0.91) sepia(0.12) drop-shadow(2px 3px 2px #14080599)
+    drop-shadow(10px 5px 7px #1e0c0abb);
+}
+.carriage .train-books img {
+  filter: brightness(0.76) drop-shadow(4px 4px 3px #10060ae0)
+    drop-shadow(14px 3px 10px #0a0407bd);
+}
+.carriage .train-coffee img {
+  filter: drop-shadow(0 3px 3px #190808cc) drop-shadow(18px 7px 7px #2509099e);
 }
 .compartment[data-lamp="false"]
   :is(
@@ -341,6 +385,26 @@
     transparent 74%
   );
   border-radius: inherit;
+  pointer-events: none;
+}
+.train-window .glass-reflection {
+  position: absolute;
+  left: 5%;
+  top: 36%;
+  width: 4%;
+  height: 28%;
+  border-radius: 18%;
+  background: linear-gradient(90deg, #ffad46, #fff4ce 35%, #ffbb58);
+  box-shadow:
+    0 0 40px 22px #ffa945aa,
+    12px 2px 2px #ffc57a70;
+  opacity: 0.105;
+  filter: blur(3px);
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+.compartment[data-lamp="false"] .glass-reflection {
+  opacity: 0;
 }
 .roller {
   position: absolute;

@@ -58,11 +58,15 @@ npm run build
 npm run preview
 ```
 
+### Midnight Train artwork
+
+The [carriage preview](docs/midnight-train-preview.jpg) shows the rendered desk alongside the live window. The app loads the desk objects and material textures from `public/train`. To rebuild them after changing `scripts/carriage-models.js`, run `node scripts/render-carriage.mjs` with Playwright Chromium installed. Set `CHROME_PATH` to use a local Chromium executable.
+
 ## Tech stack
 
 - [React](https://react.dev/) 19 & [TypeScript](https://www.typescriptlang.org/)
 - [Vite](https://vite.dev/) 8
-- [Three.js](https://threejs.org/) (Cabin)
+- [Three.js](https://threejs.org/) (Cabin and pre-rendered Midnight Train objects)
 - HTML5 Canvas 2D (Koi Pond, Midnight Train and Garden)
 - Web Audio API (procedural sound & ambient playback)
 - [Lucide](https://lucide.dev/) icons
@@ -85,7 +89,6 @@ npm run preview
 │   ├── pond*.ts         # Koi Pond rendering, koi AI, shoals & sky variant
 │   ├── room.ts          # 3D Cabin study scene
 │   ├── Train.tsx        # Compartment controls, journal and tickets
-│   ├── Carriage.tsx     # SVG illustrations for the desk objects
 │   ├── train.css        # Responsive carriage, lighting and route sign
 │   ├── journey.ts       # Routes and ticket storage helpers
 │   ├── trainView.ts     # Passing landscape and arrival platform

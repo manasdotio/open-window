@@ -369,6 +369,7 @@ export function Train(props: TrainProps) {
             onClick={() => setShade((shade + 1) % 3)}
           >
             <WindowView {...props} />
+            <span className="glass-reflection" />
             <span
               className="roller"
               style={{ height: [0, 48, 99][shade] + "%" }}
