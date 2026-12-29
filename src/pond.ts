@@ -9,6 +9,7 @@ import { paintWillow } from "./pondArt";
 import { rockyShore } from "./shore";
 import { skyPond } from "./skyPond";
 import { seasonalParticles } from "./particles";
+import { frameLimiter } from "./frameRate";
 
 export interface PondState {
   climate: import("./preferences").Climate;
@@ -188,7 +189,7 @@ export function createPond(
   let time = 0,
     last = -100,
     frame = 0,
-    active = true,
+    active = view.active,
     changed = true;
   function resize() {
     if (!active) return;
@@ -744,13 +745,14 @@ export function createPond(
     c.restore();
   }
   let previous = "";
+  const due = frameLimiter();
   function render(now: number) {
     if (!active) {
       frame = 0;
       return;
     }
     frame = requestAnimationFrame(render);
-    if (!w || !h || now - last < 32) return;
+    if (!w || !h || !due(now, view.climate.fps || 30)) return;
     const { rain, period, paused } = view;
     if (fish.length !== view.population) {
       const count = view.population;
@@ -839,6 +841,9 @@ export function createPond(
     dispose() {
       active = false;
       cancelAnimationFrame(frame);
+      glows.clear();
+      causticTile = undefined;
+      canvas.width = canvas.height = 0;
     },
   };
 }

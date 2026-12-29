@@ -9,6 +9,12 @@
 * {
   box-sizing: border-box;
 }
+html[data-hidden] *,
+html[data-hidden] *::before,
+html[data-hidden] *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
 body {
   margin: 0;
   overflow: hidden;

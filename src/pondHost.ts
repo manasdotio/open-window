@@ -17,7 +17,7 @@ export function buildPond(
   let canvas = document.createElement("canvas");
   host.prepend(canvas);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-  let active = true;
+  let active = !document.hidden;
   let disposed = false;
   let worker: Worker | undefined;
   let local: ReturnType<typeof createPond> | undefined;
@@ -37,7 +37,7 @@ export function buildPond(
       height: host.clientHeight,
       ratio: devicePixelRatio,
       reduced: reduce.matches,
-      active: active && !document.hidden,
+      active,
     };
   }
   function receive(event: PondOutput) {
@@ -110,13 +110,13 @@ export function buildPond(
   const observer = new ResizeObserver(update);
   observer.observe(host);
   host.addEventListener("feed", feed);
-  document.addEventListener("visibilitychange", update);
   reduce.addEventListener("change", update);
   return {
     update,
     setActive(next: boolean) {
       if (next === active) return;
       active = next;
+      if (!active) release();
       update();
     },
     dispose() {
@@ -126,7 +126,6 @@ export function buildPond(
       release();
       observer.disconnect();
       host.removeEventListener("feed", feed);
-      document.removeEventListener("visibilitychange", update);
       reduce.removeEventListener("change", update);
       canvas.remove();
     },

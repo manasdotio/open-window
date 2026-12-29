@@ -13,6 +13,8 @@ import type { useTimer } from "./useTimer";
 import { routes } from "./journey";
 import { saveStorage, storage } from "./preferences";
 import { setRailMotion } from "./audio";
+import { visibleFrames } from "./visibleFrames";
+import { frameLimiter } from "./frameRate";
 import { scenery, type ViewState } from "./trainView";
 import "./train.css";
 
@@ -32,6 +34,8 @@ type Ride = {
 };
 type TrainProps = Ride &
   Omit<ViewState, "seconds"> & {
+    fps: number;
+    sleeping: boolean;
     onReady: () => void;
     notify: (text: string) => void;
   };
@@ -273,7 +277,7 @@ function Journey({ timer, route, setRoute, resume, shade, setShade }: Ride) {
 
 function WindowView(props: TrainProps) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const { timer, route, period, season, rain, snow, paused } = props;
+  const { timer, route, period, season, rain, snow, paused, sleeping } = props;
   const arrived = timer.arrived !== undefined;
   const stopped =
     paused || arrived || (timer.route !== undefined && !timer.running);
@@ -285,16 +289,16 @@ function WindowView(props: TrainProps) {
     return () => setRailMotion(true);
   }, [stopped]);
   useEffect(() => {
+    if (sleeping) return;
     const el = ref.current!,
       c = el.getContext("2d", { alpha: false })!;
-    const paint = scenery(current.current);
+    const { paint, dispose } = scenery(current.current);
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     // Repainting the sky or changing seasons should keep the same view.
     if (motion.current.route !== route)
       motion.current = { route, time: 0, distance: 0 };
     const position = motion.current;
-    let frame = 0,
-      last = 0,
+    let last = 0,
       previous = "";
     function resize() {
       const ratio = Math.min(1.5, devicePixelRatio, 1900 / el.clientWidth);
@@ -305,19 +309,16 @@ function WindowView(props: TrainProps) {
     const observer = new ResizeObserver(resize);
     resize();
     observer.observe(el);
+    const due = frameLimiter();
     function draw(now: number) {
-      frame = requestAnimationFrame(draw);
       const view = current.current;
+      if (!due(now, view.fps || 30)) return;
       const { timer } = view;
       const fixed = reduce.matches || view.paused;
       const rest = timer.arrived !== undefined;
       const hold = timer.route !== undefined && !timer.running;
       const key = [rest, view.lamp, view.shade, hold, view.paused].join();
-      if (
-        document.hidden ||
-        (last && now - last < 32) ||
-        ((fixed || ((rest || hold) && !rain && !snow)) && previous === key)
-      )
+      if ((fixed || ((rest || hold) && !rain && !snow)) && previous === key)
         return;
       previous = key;
       const dt = fixed ? 0 : Math.min(0.08, (now - last) / 1000) * view.speed;
@@ -333,12 +334,14 @@ function WindowView(props: TrainProps) {
       if (!hold) position.distance += dt * Math.min(1, seconds / 8);
       paint(c, { ...view, seconds }, position.time, position.distance);
     }
-    draw(performance.now());
+    const stop = visibleFrames(draw);
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       observer.disconnect();
+      dispose();
+      el.width = el.height = 0;
     };
-  }, [route, period, season, rain, snow]);
+  }, [route, period, season, rain, snow, sleeping]);
   return <canvas ref={ref} aria-hidden="true" />;
 }
 

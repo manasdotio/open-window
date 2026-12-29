@@ -9,15 +9,41 @@ type Place = {
   country_code: string;
 };
 type Conditions = { code: number; day: boolean; temp: number; hour: number };
+type Forecast = { city: string; expires: number; conditions: Conditions };
+const refreshMs = 15 * 60 * 1000;
 export function useWeather() {
   const [place, set] = useState<Place | null>(() => readJSON("city", null));
   const [data, setData] = useState<Conditions | null>(null);
   const [error, setError] = useState(false);
   useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === "openwindow.city" || event.key === null) {
+        setData(null);
+        setError(false);
+        set(readJSON("city", null));
+      }
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  useEffect(() => {
     if (!place) return;
     const controller = new AbortController();
+    const city = place.latitude + "," + place.longitude;
+    let timeout: number;
+    function schedule(delay: number) {
+      clearTimeout(timeout);
+      timeout = window.setTimeout(refresh, delay);
+    }
     async function update() {
-      if (!place) return;
+      if (!place || controller.signal.aborted || document.hidden) return;
+      const cached = readJSON<Forecast | null>("forecast", null);
+      if (cached?.city === city && cached.expires > Date.now()) {
+        setData(cached.conditions);
+        setError(false);
+        schedule(cached.expires - Date.now());
+        return;
+      }
       try {
         const url = new URL("https://api.open-meteo.com/v1/forecast");
         url.search = new URLSearchParams({
@@ -31,12 +57,18 @@ export function useWeather() {
         const { current } = await res.json();
         if (!Number.isFinite(current?.weather_code)) throw Error();
         if (!controller.signal.aborted) {
-          setData({
+          const conditions = {
             code: current.weather_code,
             day: !!current.is_day,
             temp: Math.round(current.temperature_2m),
             hour: Number(current.time.slice(11, 13)),
-          });
+          };
+          const expires = Date.now() + refreshMs;
+          saveStorage(
+            "forecast",
+            JSON.stringify({ city, expires, conditions }),
+          );
+          setData(conditions);
           setError(false);
         }
       } catch {
@@ -45,11 +77,20 @@ export function useWeather() {
           setError(true);
         }
       }
+      if (!controller.signal.aborted) schedule(refreshMs);
     }
-    void update();
-    const id = window.setInterval(update, 900000);
+    function refresh() {
+      if (document.hidden) return;
+      // A second visible window can reuse the first one's new forecast.
+      if (navigator.locks)
+        void navigator.locks.request("openwindow.weather", update);
+      else void update();
+    }
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
     return () => {
-      clearInterval(id);
+      document.removeEventListener("visibilitychange", refresh);
+      clearTimeout(timeout);
       controller.abort();
     };
   }, [place]);
@@ -72,6 +113,7 @@ export function useWeather() {
     setData(null);
     setError(false);
     set(city);
+    saveStorage("forecast", "null");
     saveStorage("city", JSON.stringify(city));
   }
   return { place, data, choose, error, snow, rain, label };

@@ -229,9 +229,18 @@ export function stoneSound(force: number, radius: number, panX: number) {
 }
 
 const soundBuffers = new Map<string, Promise<AudioBuffer>>();
+export function releaseAudioCache() {
+  // Playing sources hold their own buffer references.
+  soundBuffers.clear();
+  if (!sandRig) sandBuffer = undefined;
+}
 function loadSound(path: string) {
   const cached = soundBuffers.get(path);
-  if (cached) return cached;
+  if (cached) {
+    soundBuffers.delete(path);
+    soundBuffers.set(path, cached);
+    return cached;
+  }
   const loading = fetch(path)
     .then(async (response) => {
       if (!response.ok) throw Error("Ambient audio unavailable");
@@ -254,10 +263,12 @@ function loadSound(path: string) {
       return buffer;
     })
     .catch((error) => {
-      soundBuffers.delete(path);
+      if (soundBuffers.get(path) === loading) soundBuffers.delete(path);
       throw error;
     });
   soundBuffers.set(path, loading);
+  // Keep only the three most recently used tracks for quick mixer changes.
+  if (soundBuffers.size > 3) soundBuffers.delete(soundBuffers.keys().next().value!);
   return loading;
 }
 

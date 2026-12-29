@@ -1,4 +1,6 @@
 import { seasonalParticles } from "./particles";
+import { visibleFrames } from "./visibleFrames";
+import { frameLimiter } from "./frameRate";
 import { useEffect, useRef } from "react";
 import { terrarium, bonsai } from "./plants";
 import {
@@ -35,7 +37,6 @@ export function CanvasWorld(props: Props) {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     let factory: Factory,
       world: World,
-      frame = 0,
       time = 0,
       last = 0,
       dirty = true,
@@ -67,15 +68,14 @@ export function CanvasWorld(props: Props) {
       .catch(() => {
         if (!disposed) current.current.notify("Unable to load this scene.");
       });
+    const due = frameLimiter();
     function draw(now: number) {
-      frame = requestAnimationFrame(draw);
       const fixed = reduce.matches || current.current.paused;
       if (current.current.clarity !== clarity) {
         clarity = current.current.clarity;
         dirty = true;
       }
-      if (!world || document.hidden || now - last < 32 || (fixed && !dirty))
-        return;
+      if (!world || (fixed && !dirty) || !due(now, current.current.fps || 30)) return;
       const dt = fixed
         ? 0
         : Math.min(0.075, (now - last) / 1000) * current.current.speed;
@@ -105,11 +105,12 @@ export function CanvasWorld(props: Props) {
     el.addEventListener("pointerdown", point);
     el.addEventListener("pointermove", point);
     el.addEventListener("world-action", action);
-    frame = requestAnimationFrame(draw);
+    const stop = visibleFrames(draw);
     return () => {
       disposed = true;
-      cancelAnimationFrame(frame);
+      stop();
       observer.disconnect();
+      el.width = el.height = 0;
       el.removeEventListener("pointerdown", point);
       el.removeEventListener("pointermove", point);
       el.removeEventListener("world-action", action);
@@ -146,10 +147,13 @@ export function Atmosphere({
   snow,
   rain,
   speed,
+  fps,
   paused,
   live,
 }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const rate = useRef(fps);
+  rate.current = fps;
   useEffect(() => {
     const el = ref.current!,
       c = el.getContext("2d")!,
@@ -163,8 +167,7 @@ export function Atmosphere({
         "stars",
       ].includes(scene);
     const rand = seeded(231);
-    let frame = 0,
-      last = 0,
+    let last = 0,
       t = 0,
       w = 0,
       h = 0,
@@ -213,13 +216,9 @@ export function Atmosphere({
       }
       last = 0;
     }
+    const due = frameLimiter();
     function draw(now: number) {
-      frame = requestAnimationFrame(draw);
-      if (
-        document.hidden ||
-        (last && (paused || reduce.matches || now - last < 42))
-      )
-        return;
+      if ((last && (paused || reduce.matches)) || !due(now, rate.current || 20)) return;
       t += Math.min((now - last) / 1000, 0.08) * speed;
       last = now;
       c.clearRect(0, 0, w, h);
@@ -241,10 +240,11 @@ export function Atmosphere({
     const observer = new ResizeObserver(resize);
     observer.observe(el);
     resize();
-    frame = requestAnimationFrame(draw);
+    const stop = visibleFrames(draw);
     return () => {
       observer.disconnect();
-      cancelAnimationFrame(frame);
+      stop();
+      el.width = el.height = 0;
     };
   }, [scene, season, snow, rain, speed, paused, live]);
   return (

@@ -1,5 +1,6 @@
 ﻿import { createValley } from "./valley";
 import * as T from "three";
+import { frameLimiter } from "./frameRate";
 
 export type RiverKey = "rain" | "lanterns" | "stream";
 export interface RiverState {
@@ -286,7 +287,7 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
     targetZoom = 1;
   }
   host.addEventListener("center", reset);
-  let active = true;
+  let active = !document.hidden;
   let previousStill = "";
   const viewport = new T.Vector2();
   function resize() {
@@ -402,13 +403,14 @@ export function buildRiver(host: HTMLElement, read: () => RiverState) {
   let time = 0,
     last = -100,
     frame = 0;
+  const due = frameLimiter();
   function render(now: number) {
     if (!active) {
       frame = 0;
       return;
     }
     frame = requestAnimationFrame(render);
-    if (document.hidden || now - last < (touches.size ? 15 : 32)) return;
+    if (!due(now, read().climate.fps || (touches.size ? 60 : 30))) return;
     const dt = Math.min(0.08, (now - last) / 1000);
     last = now;
     const { climate, period, rain: wet, lanterns } = read();

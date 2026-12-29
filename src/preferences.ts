@@ -45,6 +45,7 @@ export const isVisibleScene = (value: unknown): value is SceneName =>
 export const seasons = ["Spring", "Summer", "Autumn", "Winter"];
 export type Climate = {
   speed: number;
+  fps: number;
   season: number;
   clarity: number;
   growth: number;

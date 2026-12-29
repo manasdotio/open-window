@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-extension/
+open-window-extension.zip
 refrence images/
 .env
 .env.*

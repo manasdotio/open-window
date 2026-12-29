@@ -443,7 +443,7 @@ export function scenery(
     r: rand() * 3 + 0.6,
     v: rand(),
   }));
-  return (c: Brush, state: ViewState, t: number, distance: number) => {
+  function paint(c: Brush, state: ViewState, t: number, distance: number) {
     const width = (c.canvas.width * H) / c.canvas.height;
     c.save();
     c.scale(c.canvas.height / H, c.canvas.height / H);
@@ -523,5 +523,12 @@ export function scenery(
       }
     }
     c.restore();
+  }
+  return {
+    paint,
+    dispose() {
+      for (const layer of [background, far, hills, buildings, trees, station])
+        layer.width = layer.height = 0;
+    },
   };
 }

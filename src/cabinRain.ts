@@ -294,7 +294,13 @@ export function createCabinRain(
       uniforms.night.value = Number(night);
       uniforms.time.value = time;
       const size = renderer.getDrawingBufferSize(uniforms.resolution.value);
-      view.setSize(size.x, size.y);
+      // Only the distant landscape is sampled through the misted glass.
+      // Keep screen coordinates and the droplets at the full render size.
+      const scale = import.meta.env.MODE === "extension" ? 0.75 : 1;
+      view.setSize(
+        Math.max(1, Math.round(size.x * scale)),
+        Math.max(1, Math.round(size.y * scale)),
+      );
       // Render only the valley into the refraction map. Everything inside
       // the cabin stays sharp and occludes the pane via the depth buffer.
       const shadows = renderer.shadowMap.needsUpdate;

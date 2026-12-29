@@ -34,6 +34,7 @@ export function useHud() {
     let timeout: number;
     function wake() {
       clearTimeout(timeout);
+      if (document.hidden) return;
       setIdle(false);
       if (auto && !quiet)
         timeout = window.setTimeout(() => setIdle(true), 5000);

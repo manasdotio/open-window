@@ -1,4 +1,5 @@
 import { createCabinRain } from "./cabinRain";
+import { frameLimiter } from "./frameRate";
 import { createCabinView } from "./cabinView";
 import { clockDial, journalPage, mugGlaze, plaid, postcard } from "./cabinArt";
 import * as T from "three";
@@ -1148,22 +1149,40 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const ray = new T.Raycaster();
   const pointer = new T.Vector2();
-  let yaw = 0.126,
-    pitch = 0.224,
-    radius = 5.06;
+  const cabin = read().cabin!;
+  let { yaw, pitch, radius } = cabin.cameraView.current;
   let startX = 0,
     startY = 0,
     dragging = false,
     moved = false;
   const touches = new Map<number, T.Vector2>();
-  let active = true;
+  let active = !document.hidden;
+  const extension = import.meta.env.MODE === "extension";
+  let responsiveUntil = 0;
+  function interact() {
+    responsiveUntil = performance.now() + 3000;
+  }
+  const inputs = new AbortController();
+  if (extension) {
+    for (const type of ["pointerdown", "pointerup", "wheel", "keydown"])
+      window.addEventListener(type, interact, {
+        passive: true,
+        capture: true,
+        signal: inputs.signal,
+      });
+  }
   let previousStill = "";
   const viewport = new T.Vector2();
   function layout() {
     if (!active) return;
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h) return;
-    const ratio = Math.min(devicePixelRatio, 1.55, 1900 / w);
+    const ratio = Math.min(
+      devicePixelRatio,
+      1.55,
+      1900 / w,
+      extension ? Math.sqrt(1500000 / (w * h)) : Infinity,
+    );
     if (
       viewport.x === w &&
       viewport.y === h &&
@@ -1333,8 +1352,8 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     awake = false,
     stillAwake = false;
   let previousLight = "";
-  let lastCoffee = 0,
-    lastWater = 0,
+  let lastCoffee = cabin.coffee,
+    lastWater = cabin.water,
     pourTime = -100,
     waterTime = -100,
     flashTime = -100;
@@ -1342,17 +1361,18 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
     if (active && !reduced.matches) flashTime = performance.now();
   };
   window.addEventListener("thunder-roll", lightning);
+  const due = frameLimiter();
   function animate(now: number) {
     if (!active) {
       frame = 0;
       return;
     }
     frame = requestAnimationFrame(animate);
-    if (document.hidden || now - last < (dragging ? 12 : 30)) return;
-    const dt = Math.min(0.08, (now - last) / 1000);
-    last = now;
     const { period, lamp, vinyl, rain: wet, climate, cabin: o } = read();
-    if (!o) return;
+    const auto = dragging ? 60 : extension && now > responsiveUntil ? 12 : 30;
+    if (!o || !due(now, climate.fps || auto)) return;
+    const dt = Math.min(0.12, (now - last) / 1000);
+    last = now;
     if (display !== o.display.current || !displaySize.equals(viewport)) {
       displaySize.copy(viewport);
       display = o.display.current;
@@ -1649,13 +1669,15 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
         touches.clear();
         return;
       }
-      last = performance.now() - 30;
+      last = performance.now() - 80;
       layout();
       if (!frame) frame = requestAnimationFrame(animate);
     },
     dispose() {
+      if (!focused) cabin.cameraView.current = { yaw, pitch, radius };
       active = false;
       cancelAnimationFrame(frame);
+      inputs.abort();
       window.removeEventListener("thunder-roll", lightning);
       image.onload = null;
       resize.disconnect();
@@ -1680,6 +1702,7 @@ export function buildRoom(host: HTMLElement, read: () => RoomState) {
       artMaps.forEach((map) => map.dispose());
       renderer.dispose();
       renderer.forceContextLoss();
+      canvas.width = canvas.height = 0;
       canvas.remove();
     },
   };

@@ -36,6 +36,12 @@ Tap or drag the water in Koi Pond to send ripples through the reflections.
 - **Quiet & fullscreen modes** — Controls fade after five seconds of inactivity. Disable fading in Settings. Press `H` to hide the interface until you tap the scene or press `H` again.
 - **Desktop app** — In browsers that offer installation, choose Install Open Window in Settings. Use HTTPS or localhost.
 
+### Frame rate and memory
+
+Choose **Settings → General → Display → Scene frame rate** or use the new-tab clock settings. **Auto** keeps each scene's default behavior, including slowing down Cabin when idle in the extension. Choose **15**, **24**, **30** or **60 FPS** to set a fixed rendering target. Actual frame rates depend on the display and device. Animation speed and reduced motion are separate settings.
+
+Scenes stop animating when hidden. After about two minutes in the background, the app releases scene graphics and cached audio, then rebuilds the scene when you return. Active audio, the timer, garden edits and camera settings can stay in memory. Transient effects such as pond ripples restart.
+
 ### Keyboard shortcuts
 
 Press `H` to hide controls, `M` for sound, `T` for the focus timer, `C` for the clock screensaver, `F` for fullscreen or `N` for the next scene. Reassign the keys in Settings. Tap the clock or press Escape to close it.
@@ -57,6 +63,26 @@ Build for production and preview locally:
 npm run build
 npm run preview
 ```
+
+### Chrome new-tab extension
+
+Use the same checkout and dependencies for the web app and the extension. With Node 22.12+ installed, run:
+
+```bash
+npm run build:extension
+```
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and select the **dist-extension** folder.
+3. Open a new tab. If Chrome asks about the new tab change, choose **Keep it**.
+
+The new tab shows a still illustration, the local clock and the shared focus timer. Choose a scene at the bottom to enter the interactive app. To open your last scene automatically, turn on **Open the last scene on every new tab** in the clock settings. You can turn it off or return to the clock under **Settings → General** inside a scene.
+
+The countdown and session history are shared across extension tabs. If you navigate away or close all Open Window tabs, the deadline stays saved and the next tab reconciles the session. A chime requires an open page with audio enabled by a user gesture. The extension and website have separate browser storage.
+
+The clock page loads local assets. Optional city search and weather in the interactive app use Open-Meteo. Visible windows share a 15-minute forecast cache. Spotify uses its embedded player, while YouTube opens in a separate tab so the extension runs only packaged scripts.
+
+After editing, rebuild and click **Reload** on the extension in Chrome. The build also creates **open-window-extension.zip** with the manifest at its root. The regular `npm run build` writes the web app to **dist** independently.
 
 ### Midnight Train artwork
 

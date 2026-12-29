@@ -1,4 +1,5 @@
 import { gardenEdges, stoneArt } from "./gardenArt";
+import { frameLimiter } from "./frameRate";
 import { seeded } from "./pondArt";
 import { sandBed, type Point } from "./sand";
 import {
@@ -456,7 +457,12 @@ export function buildGarden(
     );
     const start = performance.now();
     let landed = false;
+    const due = frameLimiter();
     function tick(now: number) {
+      if (!due(now, Number(host.dataset.fps) || 60)) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       const t = reduce.matches ? Infinity : Math.max(0, (now - start) / 1000);
       if (t < flight) {
         const u = t / flight;
@@ -517,7 +523,12 @@ export function buildGarden(
     sandSound(12, center.x / w);
     bed.start();
     const start = performance.now();
+    const due = frameLimiter();
     const tick = (now: number) => {
+      if (!due(now, Number(host.dataset.fps) || 60)) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       const t = reduce.matches
         ? 1
         : Math.min(1, Math.max(0, now - start) / (bloom ? 920 : 495));
@@ -751,6 +762,12 @@ export function buildGarden(
     bed.clear();
     bed.refresh();
   }
+  function visibility() {
+    if (document.hidden) {
+      finish();
+      stopAnimation();
+    }
+  }
   function keyboard(e: KeyboardEvent) {
     if (host.dataset.active !== "true") return;
     if (e.target instanceof HTMLInputElement) return;
@@ -777,6 +794,7 @@ export function buildGarden(
   foreground.addEventListener("pointerleave", leave);
   foreground.addEventListener("lostpointercapture", finish);
   window.addEventListener("keydown", keyboard);
+  document.addEventListener("visibilitychange", visibility);
   return {
     resize,
     undo,
@@ -786,6 +804,9 @@ export function buildGarden(
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("keydown", keyboard);
+      document.removeEventListener("visibilitychange", visibility);
+      surface.width = surface.height = 0;
+      foreground.width = foreground.height = 0;
       surface.remove();
       foreground.remove();
     },

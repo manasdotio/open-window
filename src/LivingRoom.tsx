@@ -16,7 +16,7 @@ type SceneProps = RoomState &
   RiverState &
   PondState & {
     kind: Kind;
-    active: boolean;
+    sleeping: boolean;
     onReady: () => void;
     onUnavailable: () => void;
     children?: ReactNode;
@@ -32,22 +32,18 @@ export default function SceneLayer(props: SceneProps) {
   const ref = useRef<HTMLElement>(null);
   const current = useRef(props);
   const handle = useRef<SceneHandle | null>(null);
-  const sync = useRef<(() => void) | null>(null);
   current.current = props;
 
   useEffect(() => {
+    if (props.sleeping) return;
     const host = ref.current!;
     const read = () => current.current;
     let disposed = false;
-    let failed = false;
     const fallback = () => {
-      if (disposed) return;
-      failed = true;
-      if (current.current.active) current.current.onUnavailable();
+      if (!disposed) current.current.onUnavailable();
     };
     const activate = () => {
-      if (failed && current.current.active) fallback();
-      else handle.current?.setActive(current.current.active);
+      handle.current?.setActive(!document.hidden);
     };
     function attach(
       build: (host: HTMLElement, read: () => SceneProps) => SceneHandle,
@@ -55,7 +51,7 @@ export default function SceneLayer(props: SceneProps) {
       if (disposed) return;
       handle.current = build(host, read);
       activate();
-      if (current.current.active) current.current.onReady();
+      current.current.onReady();
     }
     if (props.kind === "pond")
       handle.current = buildPond(host, read, props.onReady, fallback);
@@ -70,19 +66,15 @@ export default function SceneLayer(props: SceneProps) {
         fallback();
       });
     }
-    sync.current = activate;
+    document.addEventListener("visibilitychange", activate);
     return () => {
       disposed = true;
-      sync.current = null;
+      document.removeEventListener("visibilitychange", activate);
       host.removeEventListener("webglcontextlost", fallback, true);
       handle.current?.dispose();
       handle.current = null;
     };
-  }, [props.kind]);
-
-  useEffect(() => {
-    sync.current?.();
-  }, [props.active]);
+  }, [props.kind, props.sleeping]);
 
   useEffect(() => {
     handle.current?.update?.();
@@ -95,6 +87,7 @@ export default function SceneLayer(props: SceneProps) {
     props.paused,
     props.climate.clarity,
     props.climate.speed,
+    props.climate.fps,
     props.climate.season,
     props.climate.aliases,
     props.climate.snow,
@@ -104,9 +97,8 @@ export default function SceneLayer(props: SceneProps) {
   return (
     <section
       ref={ref}
-      className={`scene scene-${props.kind}${props.active ? " active" : ""}`}
-      data-active={props.active}
-      inert={!props.active || undefined}
+      className={`scene scene-${props.kind} active`}
+      data-active="true"
       aria-label={labels[props.kind]}
     >
       {props.children}

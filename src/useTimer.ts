@@ -75,7 +75,13 @@ export function useTimer(
     if (!chime) armBell();
   }
   const duration = minutes * 60;
-  const [timer, setTimer] = useState(() => loadTimer(duration));
+  const [timer, displayTimer] = useState(() => loadTimer(duration));
+  // Only local actions write. Reflecting a storage event must never echo it
+  // back to another tab or overwrite a newer pause with an old countdown.
+  function setTimer(next: TimerState) {
+    saveStorage("timer", JSON.stringify(next));
+    displayTimer(next);
+  }
   const [now, setNow] = useState(Date.now);
   const left = timer.end
     ? Math.max(0, Math.ceil((timer.end - now) / 1000))
@@ -107,9 +113,43 @@ export function useTimer(
       document.removeEventListener("visibilitychange", tick);
     };
   }, [timer.end]);
-  useEffect(() => saveStorage("timer", JSON.stringify(timer)), [timer]);
+  useEffect(() => {
+    function sync() {
+      const focus = readNumber("focus", 25, 1, 120);
+      setMinutes(focus);
+      setBreakTime(readNumber("break", 0, 0, 30));
+      setChime(storage("chime") === "true");
+      setHistory(readJSON<History>("history", {}));
+      setTickets(ticketBook(readJSON("tickets", [])));
+      displayTimer(loadTimer(focus * 60));
+      setNow(Date.now());
+    }
+    function onStorage(event: StorageEvent) {
+      if (
+        !event.key ||
+        /^openwindow\.(timer|focus|break|chime|history|tickets)$/.test(
+          event.key,
+        )
+      )
+        sync();
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) sync();
+    }
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
   useEffect(() => {
     if (timer.end && !left) {
+      // A suspended tab can wake up after another tab has finished the session.
+      if (storage("timer") !== null && loadTimer(duration).end !== timer.end) {
+        displayTimer(loadTimer(duration));
+        return;
+      }
       const arrival = !timer.rest ? timer.route : undefined;
       const arrived = arrival ?? timer.arrived;
       if (!timer.rest) {
@@ -161,6 +201,8 @@ export function useTimer(
     document.title =
       (timer.end ? (timer.rest ? "Break · " : "") + label + " · " : "") +
       "Open Window";
+    if (import.meta.env.MODE === "extension" && window.frameElement)
+      window.parent.document.title = document.title;
   }, [left, timer, breakTime, duration, label, notify]);
 
   function toggle() {

@@ -72,6 +72,7 @@ export function useCabin(
   const [page, setPage] = useState<Page>("Vinyl");
   const [record, load] = useState<ReturnType<typeof recordLink>>();
   const display = useRef<HTMLDivElement>(null);
+  const cameraView = useRef({ yaw: 0.126, pitch: 0.224, radius: 5.06 });
   const [playing, setPlaying] = useState(false);
   const [candle, setCandle] = useState(true);
   const [open, setOpen] = useState(false);
@@ -179,6 +180,7 @@ export function useCabin(
     setPhoto,
     objects: {
       display,
+      cameraView,
       act,
       candle,
       open,
@@ -204,7 +206,13 @@ function Records({ cabin, audio }: { cabin: Cabin; audio: AudioMix }) {
     saveStorage("records", JSON.stringify(items));
   }
   function choose(href: string) {
-    cabin.load(recordLink(href));
+    const item = recordLink(href);
+    if (import.meta.env.MODE === "extension" && item?.provider === "YouTube") {
+      cabin.load(undefined);
+      window.open(item.href, "_blank", "noopener,noreferrer");
+      return;
+    }
+    cabin.load(item);
     document.getElementById("cabin-panel")?.hidePopover();
   }
   return (
@@ -255,7 +263,10 @@ function Records({ cabin, audio }: { cabin: Cabin; audio: AudioMix }) {
       </form>
       {error && <small role="alert">{error}</small>}
       <small>
-        YouTube will try to start when you load a link. For Spotify, press play
+        {import.meta.env.MODE === "extension"
+          ? "YouTube opens in a separate tab. "
+          : "YouTube will try to start when you load a link. "}
+        For Spotify, press play
         in the player. Some tracks only play in the original app.
       </small>
       <label>
@@ -485,7 +496,7 @@ export function Turntable({ cabin }: { cabin: Cabin }) {
       aria-label="Music player"
       ref={cabin.objects.display}
     >
-      {r.provider === "YouTube" ? (
+      {import.meta.env.MODE !== "extension" && r.provider === "YouTube" ? (
         <YouTubePlayer src={r.src} onPlaying={cabin.setPlaying} />
       ) : (
         <iframe

@@ -67,6 +67,9 @@ import { CabinPanel, Turntable, useCabin } from "./Cabin";
 import { Spaces, type Space } from "./Spaces";
 import { useHud } from "./useHud";
 import { InstallButton } from "./InstallButton";
+import { NewTabPreference } from "./NewTabPreference";
+import { useFrameRate } from "./FrameRateSetting";
+import { useSceneSleep } from "./useSceneSleep";
 import { useTimer } from "./useTimer";
 import {
   isVisibleScene,
@@ -172,6 +175,7 @@ function App() {
   const [shade, setShade] = usePreference("trainShade", 0, 2);
   const dismissing = useRef(false);
   const [speed, setSpeed] = usePreference("speed", 100, 175, 25);
+  const frameRate = useFrameRate();
   const [clarity, setClarity] = usePreference("clarity", 85, 100, 0);
   const [seasonChoice, setSeason] = usePreference("season", 0, 4);
   const [tree, setTree] = usePreference("tree", 3, 3);
@@ -190,11 +194,11 @@ function App() {
     return () => window.removeEventListener("pick-koi", pick);
   }, []);
   const weather = useWeather();
-  const [visited, setVisited] = useState<SceneName[]>(() => [scene]);
+  const sleeping = useSceneSleep();
   const pond = scene === "pond",
     river = scene === "river",
     garden = scene === "garden";
-  const gardenVisited = visited.includes("garden");
+  const showGarden = garden && !sleeping;
   const gardenHost = useRef<HTMLElement>(null);
   const session = useRef<GardenSession>({ strokes: [] });
   const gardenApi = useRef<ReturnType<typeof buildGarden> | null>(null);
@@ -204,7 +208,7 @@ function App() {
   const [teeth, setTeeth] = useState(5);
   const [canUndo, setCanUndo] = useState(false);
   useEffect(() => {
-    if (!gardenVisited) return;
+    if (!showGarden) return;
     let disposed = false;
     void import("./garden")
       .then(({ buildGarden }) => {
@@ -227,10 +231,7 @@ function App() {
       gardenApi.current?.dispose();
       gardenApi.current = null;
     };
-  }, [gardenVisited, sand]);
-  useEffect(() => {
-    if (garden) gardenApi.current?.resize();
-  }, [garden]);
+  }, [showGarden, sand]);
   const [paused, setPaused] = useState(false);
   const [lighting, setLighting] = usePreference("lighting", 0, 4);
   const [trainLight, setTrainLight] = usePreference("trainLight", 4, 4);
@@ -278,6 +279,7 @@ function App() {
       );
   const climate = {
     speed: speed / 100,
+    fps: frameRate.fps,
     season,
     clarity: clarity / 100,
     growth: timer.growth,
@@ -327,7 +329,6 @@ function App() {
     }
     setQuiet(false);
     setScene(next);
-    setVisited((prev) => (prev.includes(next) ? prev : [...prev, next]));
     setPaused(false);
     saveStorage("scene", next);
   }
@@ -469,11 +470,11 @@ function App() {
         if (dismissing.current && event.detail) event.stopPropagation();
       }}
     >
-      {visited.includes("pond") && (
+      {pond && (
         <SceneLayer
           kind="pond"
           onReady={dismissSplash}
-          active={pond}
+          sleeping={sleeping}
           onUnavailable={() => {
             dismissSplash();
             setNotice("Unable to load Koi Pond. Try reloading the page.");
@@ -492,12 +493,12 @@ function App() {
         />
       )}
       {scene === "cabin" && <CabinPanel cabin={cabin} audio={audio} />}
-      {visited.includes("cabin") && (
+      {scene === "cabin" && (
         <SceneLayer
           kind="cabin"
           cabin={cabin.objects}
           onReady={dismissSplash}
-          active={scene === "cabin"}
+          sleeping={sleeping}
           onUnavailable={() => {
             changeScene("pond");
             setNotice("3D graphics are unavailable. Showing Koi Pond.");
@@ -532,11 +533,11 @@ function App() {
           ))}
         </SceneLayer>
       )}
-      {visited.includes("river") && (
+      {river && (
         <SceneLayer
           kind="river"
           onReady={dismissSplash}
-          active={river}
+          sleeping={sleeping}
           onUnavailable={() => {
             changeScene("pond");
             setNotice("3D graphics are unavailable. Showing Koi Pond.");
@@ -574,21 +575,21 @@ function App() {
             ))}
         </SceneLayer>
       )}
-      {gardenVisited && (
+      {showGarden && (
         <section
-          className={`scene scene-garden${garden ? " active" : ""}`}
-          data-active={garden}
-          inert={!garden || undefined}
+          className="scene scene-garden active"
+          data-active="true"
           aria-label="Interactive sand garden"
           ref={gardenHost}
           data-tool={gardenTool}
+          data-fps={frameRate.fps}
           data-teeth={teeth}
         />
       )}
-      {extra && <CanvasWorld key={scene} {...env} />}
-      {train && <Train {...env} {...ride} onReady={dismissSplash} />}
-      {!pond && !train && <Atmosphere {...env} />}
-      {garden && !!(tree & 2) && <Tree growth={timer.growth} season={season} />}
+      {extra && !sleeping && <CanvasWorld key={scene} {...env} />}
+      {train && <Train {...env} {...ride} sleeping={sleeping} onReady={dismissSplash} />}
+      {!sleeping && !pond && !train && <Atmosphere {...env} />}
+      {showGarden && !!(tree & 2) && <Tree growth={timer.growth} season={season} />}
       {clock && <ClockFace now={timer.now} close={() => setClock(false)} />}
       <header>
         <div className="brand">
@@ -786,6 +787,12 @@ function App() {
                 Fade controls after 5s
                 <input type="checkbox" checked={auto} onChange={toggleAuto} />
               </label>
+              {frameRate.setting}
+              <small>
+                {frameRate.fps
+                  ? "Higher limits make motion smoother and use more power."
+                  : "Auto uses the default frame rate for each scene."}
+              </small>
               <label>
                 Animation speed
                 <input
@@ -800,6 +807,19 @@ function App() {
                 <output>{speed}%</output>
               </label>
               <h3>Preferences</h3>
+              {import.meta.env.MODE === "extension" && (
+                <>
+                  <NewTabPreference />
+                  <button
+                    className="master"
+                    onClick={() =>
+                      window.frameElement?.dispatchEvent(new Event("openwindow:clock"))
+                    }
+                  >
+                    Return to the clock
+                  </button>
+                </>
+              )}
               <Weather weather={weather} />
               <details>
                 <summary>
@@ -836,7 +856,7 @@ function App() {
                   Choosing a key already in use swaps the two shortcuts.
                 </small>
               </details>
-              <InstallButton />
+              {import.meta.env.MODE !== "extension" && <InstallButton />}
               <small className="shortcut-help">
                 <kbd>{keys.hide.toUpperCase()}</kbd> Hide or show controls
               </small>
@@ -1217,4 +1237,17 @@ function dismissSplash() {
   splash.addEventListener("transitionend", remove, { once: true });
   window.setTimeout(remove, 450);
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const root = createRoot(document.getElementById("root")!);
+function syncVisibility() {
+  document.documentElement.toggleAttribute("data-hidden", document.hidden);
+}
+syncVisibility();
+document.addEventListener("visibilitychange", syncVisibility);
+if (import.meta.env.MODE === "extension") {
+  // Leaving the room removes its iframe. Run the renderer and worker cleanup
+  // hooks now instead of waiting for collection of the detached document.
+  window.addEventListener("pagehide", (event) => {
+    if (!event.persisted) root.unmount();
+  });
+}
+root.render(<App />);
